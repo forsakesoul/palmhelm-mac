@@ -93,32 +93,29 @@ import PalmhelmKit
             XCTAssertTrue(SendTimingRules.isQueuedFamily(state: "paused", reason: reason))
             XCTAssertTrue(QueuedTone.of(reason: reason) == .muted)
             let view = QueuedStatusView(label: label, tone: QueuedTone.of(reason: reason), items: reason == "queue_expired" ? [QueuedActionItem(action: .resend, enabled: true, disabledReason: nil)] : [], note: nil, onWithdraw: {}, onPromote: {}).padding(16).frame(width: 440).background(Color.white)
-            // Native link buttons need NSHostingView; ImageRenderer substitutes an unsupported-view glyph.
-            let host = NSHostingView(rootView: view.frame(height: 80))
-            host.frame = NSRect(x: 0, y: 0, width: 440, height: 80)
-            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = host
-            window.orderFrontRegardless()
-            defer { window.close() }
-            host.layoutSubtreeIfNeeded()
-            awaitFirstDraw(host)
-            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            XCTAssertGreaterThan(inkRatio(bitmap), 0.005, "画面应含可见内容（非背景像素占比），不是空白图")
+            // ImageRenderer draws offscreen, so the content check also holds on a CI runner without a window server.
+            let renderer = ImageRenderer(content: view.frame(height: 80))
+            let cg = try XCTUnwrap(renderer.cgImage)
+            XCTAssertGreaterThan(inkRatio(NSBitmapImageRep(cgImage: cg)), 0.005, "画面应含可见内容（非背景像素占比），不是空白图")
             if let dir = ProcessInfo.processInfo.environment["REINS_CAPTURE_DIR"] {
+                // Native link buttons need NSHostingView; ImageRenderer substitutes an unsupported-view glyph.
+                let host = NSHostingView(rootView: view.frame(height: 80))
+                host.frame = NSRect(x: 0, y: 0, width: 440, height: 80)
+                let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentView = host
+                window.orderFrontRegardless()
+                defer { window.close() }
+                host.layoutSubtreeIfNeeded()
+                host.display()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
                 let url = URL(fileURLWithPath: dir); try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                 try png.write(to: url.appendingPathComponent("mac-\(reason).png"))
             }
         }
-    }
-
-    /// 有界等待首次绘制：orderFront 之后显式 display，并让 run loop 跑一小段时间（最多约 0.5 秒）。
-    private func awaitFirstDraw(_ view: NSView) {
-        view.display()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-        view.display()
     }
 
     /// 非背景像素占比：不透明且不是白色的像素。空白（全透明或全白）为 0。
