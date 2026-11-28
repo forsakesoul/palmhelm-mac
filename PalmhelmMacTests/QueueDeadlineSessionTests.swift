@@ -99,12 +99,14 @@ import PalmhelmKit
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
+            window.orderFrontRegardless()
             defer { window.close() }
             host.layoutSubtreeIfNeeded()
+            awaitFirstDraw(host)
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            XCTAssertGreaterThan(png.count, 1000)
+            XCTAssertGreaterThan(inkRatio(bitmap), 0.005, "画面应含可见内容（非背景像素占比），不是空白图")
             if let dir = ProcessInfo.processInfo.environment["REINS_CAPTURE_DIR"] {
                 let url = URL(fileURLWithPath: dir); try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                 try png.write(to: url.appendingPathComponent("mac-\(reason).png"))
@@ -112,4 +114,24 @@ import PalmhelmKit
         }
     }
 
+    /// 有界等待首次绘制：orderFront 之后显式 display，并让 run loop 跑一小段时间（最多约 0.5 秒）。
+    private func awaitFirstDraw(_ view: NSView) {
+        view.display()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        view.display()
+    }
+
+    /// 非背景像素占比：不透明且不是白色的像素。空白（全透明或全白）为 0。
+    private func inkRatio(_ rep: NSBitmapImageRep) -> Double {
+        let w = rep.pixelsWide, h = rep.pixelsHigh
+        guard w > 0, h > 0 else { return 0 }
+        var ink = 0
+        for y in 0..<h {
+            for x in 0..<w {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), c.alphaComponent > 0.5 else { continue }
+                if c.redComponent < 0.9 || c.greenComponent < 0.9 || c.blueComponent < 0.9 { ink += 1 }
+            }
+        }
+        return Double(ink) / Double(w * h)
+    }
 }
