@@ -47,6 +47,8 @@ final class MarkdownG1MacTests: XCTestCase {
         var t = TranscriptThread(); t.status = .ok
         t.items = items
         s.transcripts["t1"] = t
+        // #199：骨架期间不构建消息行；模拟首个应答已确认（最近确认的线程是 t1 且 status 为 .ok 即不显示骨架），测试量的是确认后的真实内容。
+        s.transcriptConfirmedToken = s.transcriptActivation.activate("t1")
         return s
     }
 

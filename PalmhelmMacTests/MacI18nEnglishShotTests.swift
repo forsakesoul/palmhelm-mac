@@ -48,6 +48,8 @@ final class MacI18nEnglishShotTests: XCTestCase {
         var thread = TranscriptThread(); thread.status = .ok
         thread.items = TranscriptContentHeightTests.items(6) + [TranscriptItem(id: "tr-last", role: "assistant", text: TranscriptContentHeightTests.markdown(999, long: true))]
         session.transcripts["t1"] = thread
+        // #199：骨架期间不构建消息行；模拟首个应答已确认（最近确认的线程是 t1 且 status 为 .ok 即不显示骨架），测试量的是确认后的真实内容。
+        session.transcriptConfirmedToken = session.transcriptActivation.activate("t1")
         let engine = BridgeEngine(settings: settings)
 
         // 会话（列表 + 会话页含头部与折叠）与用量：同一主窗口，切换页面键
