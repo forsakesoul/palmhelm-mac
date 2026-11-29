@@ -13,7 +13,8 @@ private struct QPClient: SearchTranscriptClient {
     func transcript(targetId: String, before: String?, limit: Int) async throws -> TranscriptPage { throw URLError(.notConnectedToInternet) }
     func targetHistory(targetId: String, before: String?, limit: Int) async throws -> TargetHistoryPage {
         calls.n += 1
-        return try JSONDecoder().decode(TargetHistoryPage.self, from: Data(QueueV2WireBytes.history.utf8))
+        let history = QueueV2WireBytes.history.replacingOccurrences(of: #""targetId":"t-x""#, with: #""targetId":"t1""#)
+        return try JSONDecoder().decode(TargetHistoryPage.self, from: Data(history.utf8))
     }
 }
 
@@ -159,6 +160,7 @@ final class QueueSemanticsParentHostTests: XCTestCase {
         inbound("nat", "finished", seq: 20, text: "原生插话测试", extra: #","reason":"native_delivered""#)
         var m = MacSession.Sent(id: UUID(), text: "原生插话测试", at: Date(), afterSeq: 0, targetId: "t1")
         m.eventKey = "nat"
+        m.sessionEpoch = "qp-e"
         session.sent.append(m)
         session.history.append(HistoryItem(seq: 20, uuid: "ack:nat", text: "已送达工作中终端，尚未确认并入本轮。", kind: "text", replyTo: "nat", target: TargetRef(id: "t1", projectName: "palmhelm-mac", agentName: nil)))
         await settle(1.0)

@@ -160,6 +160,7 @@ struct ThreadLedgerSheet: View {
     let onClose: () -> Void
     @Environment(MacSession.self) private var session
     @State private var activations = 0
+    @State private var seenKey = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.controlActiveState) private var controlActive
 
@@ -177,10 +178,15 @@ struct ThreadLedgerSheet: View {
         }
         .padding(14)
         .frame(minWidth: 460, minHeight: 360)
-        // 账本出现时：首载，或刷新已加载范围；账本仍展示时回到前台 / 窗口重新成为 key 再刷新（同次合并为一轮，离页即取消）。
+        // 账本出现时首载，或刷新已加载范围；首次成为 key 只登记，此后重获 key 才刷新；回到前台也刷新，不自动翻页。
         .task(id: activations) { await refresh() }
         .onChange(of: scenePhase) { _, now in if now == .active { activations += 1 } }
-        .onChange(of: controlActive) { _, now in if now == .key { activations += 1 } }
+        .onChange(of: controlActive, initial: true) { old, now in
+            if old == .key { seenKey = true }
+            guard now == .key else { return }
+            if !seenKey { seenKey = true; return }
+            if old != .key { activations += 1 }
+        }
         .onChange(of: session.ledgerScope(scope.targetId)) { _, now in if now != scope { onClose() } }
     }
 
