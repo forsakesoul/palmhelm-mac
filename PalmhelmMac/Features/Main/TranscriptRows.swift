@@ -7,8 +7,8 @@ struct TranscriptItemRow: View {
     /// 定位视图里的搜索词：命中词加底色（只在定位所在线程传入）。
     var highlight: String? = nil
     /// 搜索命中的显示：Bridge 原子被替换后，只在显示文本与 canonical 命中一一对应时高亮（映射失败不标，不错标）。
-    private var hl: String? { SearchText.consistentQuery(raw: item.text, shown: item.displayed, query: highlight) }
-    private func hlExpansion(_ e: TranscriptExpansion?) -> String? { e.map { SearchText.consistentQuery(raw: $0.text, shown: $0.displayed, query: highlight) } ?? hl }
+    /// 高亮与正文用同一份已求得的显示文（调用方在分支内只取一次 displayed）。
+    private func hl(raw: String, shown: DisplayedText) -> String? { highlight == nil ? nil : SearchText.consistentQuery(raw: raw, shown: shown, query: highlight) }
     /// 目标当前是否工作中：区分「已送达」与「处理中」（O1-365）。
     var agentWorking: Bool = false
     /// 回执对上的本机权威指令（eventKey 精确相等），用于叠加 native_delivered；没有则按未关联处理。
@@ -24,7 +24,8 @@ struct TranscriptItemRow: View {
             HStack(alignment: .bottom) {
                 Spacer(minLength: 120)
                 VStack(alignment: .trailing, spacing: 3) {
-                    MarkdownText(text: item.displayed.text + (item.truncated ? "…" : ""), highlight: hl).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12))
+                    let shown = item.displayed
+                    MarkdownText(text: shown.text + (item.truncated ? "…" : ""), highlight: hl(raw: item.text, shown: shown), copy: MarkdownCopySource.item(item, expansion: nil, shown: shown, blocks: true)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12))
                     HStack(spacing: 4) {
                         if item.receipt != nil { Circle().fill(PalmhelmTheme.accent).frame(width: 6, height: 6) }
                         Text(TranscriptCopy.sourceLine(item, agentWorking: agentWorking, command: linkedCommand, resolvedStatus: status?.label, showsStatus: status?.card == nil))
@@ -41,7 +42,8 @@ struct TranscriptItemRow: View {
                     if let f = folding {
                         foldedBody(f)
                     } else {
-                        MarkdownText(text: item.displayed.text + (item.truncated ? "…" : ""), highlight: hl).font(.body).fixedSize(horizontal: false, vertical: true)
+                        let shown = item.displayed
+                        MarkdownText(text: shown.text + (item.truncated ? "…" : ""), highlight: hl(raw: item.text, shown: shown), copy: MarkdownCopySource.item(item, expansion: nil, shown: shown, blocks: true)).font(.body).fixedSize(horizontal: false, vertical: true)
                     }
                     if let t = item.t, folding == nil { Text(TranscriptCopy.time(t)).font(.caption2).foregroundStyle(.secondary) } // 参与折叠的行：时间在底栏（折叠与展开都与折叠按钮同一行）
                 }
@@ -64,8 +66,9 @@ private extension TranscriptItemRow {
     @ViewBuilder func foldedBody(_ f: TranscriptRowFolding) -> some View {
         let canContinue = item.truncated && item.continuation != nil
         if f.folded {
+            let shown = item.displayed
             // 预览取前几行且有字数上限，再按显示行 lineLimit 收口（覆盖自动换行的长段落），底部渐隐；底栏「约 N 字 · 时间」+「展开全文」（设计 12 第 3 节）
-            MarkdownText(text: TranscriptFolding.previewText(item.displayed.text), highlight: hl).font(.body)
+            MarkdownText(text: TranscriptFolding.previewText(shown.text), highlight: hl(raw: item.text, shown: shown), copy: MarkdownCopySource.whole(item, expansion: nil)).font(.body)
                 .lineLimit(TranscriptFolding.foldLines)
                 .fixedSize(horizontal: false, vertical: true)
                 .overlay(alignment: .bottom) { LinearGradient(colors: [PalmhelmTheme.bubbleAgent.opacity(0), PalmhelmTheme.bubbleAgent], startPoint: .top, endPoint: .bottom).frame(height: 40).allowsHitTesting(false) }
@@ -75,7 +78,8 @@ private extension TranscriptItemRow {
                 Button(action: f.expand) { Image(systemName: "chevron.down") }.font(.caption).frame(minWidth: 28, minHeight: 28).contentShape(Rectangle()).accessibilityLabel("展开全文").help("展开全文")
             }
         } else {
-            MarkdownText(text: f.expansion?.displayed.text ?? item.displayed.text, highlight: hlExpansion(f.expansion)).font(.body)
+            let shown = f.expansion?.displayed ?? item.displayed
+            MarkdownText(text: shown.text, highlight: hl(raw: f.expansion?.text ?? item.text, shown: shown), copy: MarkdownCopySource.item(item, expansion: f.expansion, shown: shown, blocks: true)).font(.body)
                 .fixedSize(horizontal: false, vertical: true)
             if item.truncated, item.continuation == nil { // 本地已收到的正文照常可看（R1）；只有续读需要令牌
                 Text("旧版 Bridge 不能继续加载后文，以上是已收到的部分。").font(.caption2).foregroundStyle(.secondary)

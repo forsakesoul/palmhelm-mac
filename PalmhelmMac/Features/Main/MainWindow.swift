@@ -1000,7 +1000,7 @@ struct RowView: View {
             HStack(alignment: .bottom) { Spacer(minLength: 120)
                 VStack(alignment: .trailing, spacing: 3) {
                     Text("我 · 这台 Mac").font(.caption2).foregroundStyle(.secondary)
-                    queuedInteractive(MarkdownText(text: m.text).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12)), queued)
+                    queuedInteractive(MarkdownText(text: m.text, copy: MarkdownCopySource.whole(m.text)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12)), queued)
                     if let queued {
                         queuedStatus(queued)
                     } else {
@@ -1019,7 +1019,7 @@ struct RowView: View {
                 VStack(alignment: .trailing, spacing: 3) {
                     queuedStatus(c)
                     Text("我 · \(InboundOrigin(rawValue: c.origin)?.label ?? c.origin)").font(.caption2).foregroundStyle(.secondary)
-                    queuedInteractive(MarkdownText(text: c.text).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12)), c)
+                    queuedInteractive(MarkdownText(text: c.text, copy: MarkdownCopySource.whole(c.text, partial: c.truncated)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12)), c)
                 }
             }
         case .receipt(let r):
@@ -1035,7 +1035,7 @@ struct RowView: View {
                             if let a = r.target?.agentName { Text(a).font(.caption2).foregroundStyle(.secondary) }
                             Text("agent").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 5).padding(.vertical, 1).background(PalmhelmTheme.card2, in: Capsule())
                         }
-                        MarkdownText(text: r.text).font(.body)
+                        MarkdownText(text: r.text, copy: MarkdownCopySource(raw: r.text, map: .identity, partial: false, dropsWireEllipsis: false, blocks: true)).font(.body)
                         Text([r.t.map { Date(timeIntervalSince1970: Double($0) / 1000).shown(date: .omitted, time: .shortened) }, "#\(r.seq)"].compactMap { $0 }.joined(separator: " · ")).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
                     }
                     .padding(12)
