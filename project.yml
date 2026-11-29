@@ -28,7 +28,7 @@ packages:
   # 共享的 Bridge 客户端（模型、HTTP/SSE、SPKI 固定、用量解码）。固定到不可移动的 tag。
   PalmhelmKit:
     url: https://github.com/forsakesoul/palmhelm-kit.git
-    exactVersion: 0.0.7
+    exactVersion: 0.0.8
   # Mac 应用内更新（#189）：固定版本，更新包由 EdDSA 与 Apple 代码签名校验。
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
