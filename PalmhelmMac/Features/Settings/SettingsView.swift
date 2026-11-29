@@ -6,7 +6,7 @@ struct SettingsView: View {
     @Environment(EngineSettings.self) private var settings
     @Environment(BridgeEngine.self) private var engine
     @Environment(MacSession.self) private var session
-    @Environment(UpdateChecker.self) private var updates: UpdateChecker? // 可选：只读宿主（视图测试）不必注入
+    @Environment(AppUpdater.self) private var updates: AppUpdater? // 可选：只读宿主（视图测试）不必注入
     @State private var confirmStop = false
     private var credentialsPending: Bool { !settings.secretsLoaded || !session.credentialsLoaded }
 
@@ -158,7 +158,7 @@ struct SettingsView: View {
                 Text("内置 Bridge \(engine.portFile?.version ?? String(localized: "未运行"))")
             }
             .font(.caption.monospacedDigit()).foregroundStyle(.secondary).textSelection(.enabled)
-            if let updates { UpdateSettingsRows(checker: updates).padding(.top, 14) }
+            if let updates { UpdateSettingsRows(updates: updates).padding(.top, 14) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)

@@ -55,10 +55,9 @@ final class ThreadHeaderLayoutShotTests: XCTestCase {
         defer { if let previousPage { UserDefaults.standard.set(previousPage, forKey: "palmhelm.mainPage") } else { UserDefaults.standard.removeObject(forKey: "palmhelm.mainPage") } }
         let settings = EngineSettings(defaults: defaults)
         let engine = BridgeEngine(settings: settings)
-        let updates = UpdateChecker(source: GitHubUpdateSource(userAgent: "shot"), currentBuild: nil, networkEnabled: false, defaults: defaults)
 
         func window(_ session: MacSession, width: Double) -> some View {
-            MainWindow().environment(session).environment(engine).environment(settings).environment(updates).frame(width: width, height: 560)
+            MainWindow().environment(session).environment(engine).environment(settings).frame(width: width, height: 560)
                 .background(Color(nsColor: .windowBackgroundColor)).ignoresSafeArea() // 截图宿主的标题栏区域不画背景，深色下会透出白底
         }
 

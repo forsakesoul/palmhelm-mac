@@ -37,6 +37,14 @@ BRIDGE="$APP/Contents/Resources/palmhelm-bridge"
 say() { printf '%s\n' "$*"; }
 need_fix() { say "  需处理：$*"; FIX=$((FIX + 1)); }
 ok_item() { say "  已满足：$*"; }
+# Sparkle（#189）：framework 存在时，Versions/B 与四个内部组件必须齐全；缺失时列出路径（空输出 = 齐全或没有 Sparkle）。
+sparkle_missing() {
+  SPK_ROOT="$1/Contents/Frameworks/Sparkle.framework"
+  [ -d "$SPK_ROOT" ] || return 0
+  for c in "$SPK_ROOT/Versions/B" "$SPK_ROOT/Versions/B/XPCServices/Installer.xpc" "$SPK_ROOT/Versions/B/XPCServices/Downloader.xpc" "$SPK_ROOT/Versions/B/Autoupdate" "$SPK_ROOT/Versions/B/Updater.app"; do
+    [ -e "$c" ] || printf '%s\n' "$c"
+  done
+}
 
 # ---------- 前置检查（dry-run 与真实运行共用，只读） ----------
 FIX=0
@@ -52,6 +60,8 @@ preflight() {
     esac
     if codesign -dv "$BRIDGE" 2>&1 | grep -q 'Signature=adhoc'; then need_fix "内置 Bridge 为 ad-hoc 签名，签名时用 Developer ID 重签"; else ok_item "内置 Bridge 已有非 ad-hoc 签名（仍需 Developer ID 重签）"; fi
   fi
+  SPK_MISS="$(sparkle_missing "$APP")"
+  if [ -n "$SPK_MISS" ]; then need_fix "产物缺组件（Sparkle.framework：$(echo "$SPK_MISS" | tr '\n' ' ')），需重新构建（scripts/build-release-mac.sh），签名步骤不会补齐"; else ok_item "Sparkle 组件齐全（不存在 Sparkle 时跳过）"; fi
   AFLAGS="$(codesign -dv "$APP" 2>&1 | sed -n 's/^CodeDirectory .*flags=\([^ ]*\).*/\1/p')"
   case "$AFLAGS" in
     *runtime*) ok_item "外层 App 已开启 hardened runtime（${AFLAGS}）" ;;
@@ -79,13 +89,15 @@ if [ "$DRY" -eq 1 ]; then
   say "  1. 复制 .app 到临时目录（不修改输入）"
   say "  2. 解析签名身份（唯一匹配，否则失败）；检查 notarytool 配置 '$PROFILE'"
   say "  3. 签名内置 Bridge：codesign --force --timestamp --options runtime（无 entitlements）；签后计算 SHA-256"
-  say "  4. 签名外层 App：codesign --force --timestamp --options runtime --entitlements <仓库 entitlements>（不用 --deep）"
+  say "  4. 签名 Sparkle 内部组件（内向外，#189）：XPCServices/Installer.xpc、XPCServices/Downloader.xpc（仅 Downloader 保留 entitlements）、Autoupdate、Updater.app，最后 Sparkle.framework 本身"
+  say "  4b. 签名其余嵌套组件（通用遍历，排除 Sparkle.framework 内部，避免重复签名覆盖 entitlements）"
+  say "  4c. 签名外层 App：codesign --force --timestamp --options runtime --entitlements <仓库 entitlements>（不用 --deep）"
   say "  5. 校验：codesign --verify --deep --strict；确认不含 get-task-allow"
   say "  6. 生成 DMG（含 Applications 链接）并签名"
   say "  7. xcrun notarytool submit --wait，失败时取 log 并退出"
   say "  8. xcrun stapler staple / validate DMG；spctl 校验 DMG 与挂载后的 App"
   say "  9. 复制到输出路径：$OUT"
-  say "dry-run 结论：签名相关需处理 ${FIX} 项（签名步骤会处理）；阻塞 ${BLOCK} 项（真实运行前必须解决）"
+  say "dry-run 结论：需处理 ${FIX} 项（其中缺组件须重新构建，签名步骤不会补齐）；阻塞 ${BLOCK} 项（真实运行前必须解决）"
   exit 0
 fi
 
@@ -123,7 +135,18 @@ codesign --force --timestamp --options runtime --sign "$ID" "$BRIDGE"
 say "    Bridge 签名后 sha256=$(shasum -a 256 "$BRIDGE" | cut -d' ' -f1)"
 
 say "2/8 签名嵌套组件（若有，由内向外）"
-find "$WORK/Contents" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' -o -name '*.xpc' \) 2>/dev/null | while IFS= read -r c; do
+# Sparkle（#189）的内部组件按其固定顺序单独签名；通用遍历排除 Sparkle.framework 内部，避免重复签名覆盖 entitlements。
+SPK="$WORK/Contents/Frameworks/Sparkle.framework"
+SPK_MISS="$(sparkle_missing "$WORK")"
+if [ -n "$SPK_MISS" ]; then echo "Sparkle.framework 缺少组件，中止：" >&2; echo "$SPK_MISS" >&2; exit 1; fi
+if [ -d "$SPK" ]; then
+  codesign --force --timestamp --options runtime --sign "$ID" "$SPK/Versions/B/XPCServices/Installer.xpc"
+  codesign --force --timestamp --options runtime --preserve-metadata=entitlements --sign "$ID" "$SPK/Versions/B/XPCServices/Downloader.xpc"
+  codesign --force --timestamp --options runtime --sign "$ID" "$SPK/Versions/B/Autoupdate"
+  codesign --force --timestamp --options runtime --sign "$ID" "$SPK/Versions/B/Updater.app"
+  codesign --force --timestamp --options runtime --sign "$ID" "$SPK"
+fi
+find "$WORK/Contents" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' -o -name '*.xpc' \) -not -path "*/Sparkle.framework/*" -not -path "$SPK" 2>/dev/null | while IFS= read -r c; do
   codesign --force --timestamp --options runtime --sign "$ID" "$c"
 done
 

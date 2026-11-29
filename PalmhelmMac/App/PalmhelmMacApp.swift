@@ -221,7 +221,7 @@ struct MenuBarMenu: View {
     @Environment(MacSession.self) private var session
     @Environment(BridgeEngine.self) private var engine
     @Environment(EngineSettings.self) private var settings
-    @Environment(UpdateChecker.self) private var updates: UpdateChecker? // 可选：只读宿主（视图测试）不必注入
+    @Environment(AppUpdater.self) private var updates: AppUpdater? // 可选：只读宿主（视图测试）不必注入
     private var credentialsPending: Bool { !settings.secretsLoaded || !session.credentialsLoaded }
     @Environment(\.openWindow) private var openWindow
 
@@ -234,7 +234,7 @@ struct MenuBarMenu: View {
         }
         Text(MenuBarCountLine.text(pending: session.pendingApprovals.count, running: session.runningCommands.count, unresolved: session.unresolvedCommandCount, pendingSync: session.activityPendingSync))
         Divider()
-        if let r = updates?.banner { Button("有新版本 \(r.title)…") { UpdateLinks.open(r.releaseURL) } }
+        if let updates, updates.isAvailable { Button("检查更新…") { updates.checkForUpdates() }.disabled(!updates.canCheckForUpdates) }
         Button("打开 Palmhelm") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
         @Bindable var notch = NotchInteractionStore.shared
         Toggle("在刘海显示", isOn: $notch.enabled) // 与设置 › 外观 › 刘海的开关是同一个值，方便临时让出刘海

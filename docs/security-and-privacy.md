@@ -22,7 +22,7 @@
 - **可选飞书通道**：启用后，消息经飞书服务器中转。该通道只在带 `feishu` 构建标签的版本中可用。
 - **iPhone 推送**：Bridge 用本机凭据直接向 Apple APNs 发送，不向安装包分发 provider 私钥。无凭据时推送被禁用。推送的标题是目标（agent）名称，正文为固定文案，不含会话内容或工具输入。
 - **Tailscale 中继**：Tailscale 无法直连时，流量可能经 Tailscale 的加密中继（DERP）转发。这由 Tailscale 提供，Palmhelm 不运营中继。
-- **Palmhelm 自有服务端**：代码中未发现 Palmhelm 自有的业务服务端地址。Mac 与 Kit 的业务数据连接只访问用户配置的 Bridge：明文 http 只用于本机回环；Mac 远程模式连接所配对的远程 Mac，使用配对时固定 SPKI 的 https。此外，正式版会向公开的 GitHub 发 https 请求检查更新（`PalmhelmMac/Core/UpdateChecker.swift`）。（已检索 Mac 与 Kit 源码中的 URL）
+- **Palmhelm 自有服务端**：代码中未发现 Palmhelm 自有的业务服务端地址。Mac 与 Kit 的业务数据连接只访问用户配置的 Bridge：明文 http 只用于本机回环；Mac 远程模式连接所配对的远程 Mac，使用配对时固定 SPKI 的 https。此外，正式版由 Sparkle 2 定期从 `https://forsakesoul.github.io/palmhelm/appcast.xml` 读取更新源，并从 GitHub Releases 下载更新包；请求带 Sparkle 默认 User-Agent（含 App 与 Sparkle 版本），不发送系统资料。发布包带 EdDSA 签名，App 带 Apple 代码签名，由 Sparkle 按其验证策略校验后才安装（`PalmhelmMac/Core/AppUpdater.swift`）。开发构建不联网。（已检索 Mac 与 Kit 源码中的 URL）
 - **Claude 额度（可选，默认关闭）**：仅当 `engine.claudeOAuthQuotaEnabled` 为开启时，Bridge 才读取 Claude 的 OAuth 凭据并请求 `api.anthropic.com` 获取额度。凭据只在内存中使用，不落盘，不写日志。
 
 ## 3. 权限边界

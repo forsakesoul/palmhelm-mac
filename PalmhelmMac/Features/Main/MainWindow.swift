@@ -7,7 +7,6 @@ struct MainWindow: View {
     @Environment(MacSession.self) private var session
     @Environment(BridgeEngine.self) private var engine
     @Environment(EngineSettings.self) private var settings
-    @Environment(UpdateChecker.self) private var updates: UpdateChecker? // 可选：只读宿主（视图测试）不必注入
     @Environment(\.openWindow) private var openWindow
     enum Page: Int { case conversation = 0, usage = 1 }
     // 关掉主窗口再从菜单栏打开时保持在原来的页面（@State 会随窗口销毁重置）
@@ -49,12 +48,6 @@ struct MainWindow: View {
                     Workspace().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     MacStatsView()
-                }
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if let r = updates?.banner {
-                    UpdateBanner(release: r, onDownload: { UpdateLinks.open(r.releaseURL) }, onNotes: { UpdateLinks.open(UpdateRelease.changelogURL) },
-                                 onSkip: { updates?.skip() }, onDismiss: { updates?.dismiss() })
                 }
             }
             .animation(.easeInOut(duration: 0.45), value: session.state == nil) // 启动页 → 两栏：淡入淡出，不硬切

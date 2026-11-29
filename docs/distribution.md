@@ -32,9 +32,22 @@ scripts/notarize-mac.sh --app <Palmhelm.app> [--out <DMG>]      # 签名 → 公
 ```
 
 - 参数：`--identity` 默认 `Developer ID Application`，匹配不唯一即失败；`--profile` 默认 `palmhelm`；`--out` 默认 `build/notarize/Palmhelm.dmg`。找不到证书或凭据时直接失败并给出上面的命令，不回退到其他身份。
-- 顺序：先签内置 Bridge（hardened runtime，无 entitlements），再签外层 App（仓库内的 `PalmhelmMac.entitlements`，不用 `--deep`），校验后不得含 `get-task-allow`；再生成并签 DMG，`notarytool submit --wait`，未 Accepted 时保留日志路径并失败；最后 `stapler` 与 `spctl` 校验。
+- 顺序：先签内置 Bridge（hardened runtime，无 entitlements）；再签 Sparkle 内部组件（`XPCServices/Installer.xpc`、`XPCServices/Downloader.xpc`（保留 entitlements）、`Autoupdate`、`Updater.app`，最后 `Sparkle.framework`），其余嵌套组件走通用遍历且排除 Sparkle 内部；最后签外层 App（仓库内的 `PalmhelmMac.entitlements`，不用 `--deep`），校验后不得含 `get-task-allow`；再生成并签 DMG，`notarytool submit --wait`，未 Accepted 时保留日志路径并失败；最后 `stapler` 与 `spctl` 校验。
 - 输入 App 不会被原地修改。脚本不调用 `package-mac.sh`（它仍是 Apple Development 构建）。
 - 安装闭环（人工）：拷入 /Applications，确认 `com.apple.quarantine` 存在，首次打开不出现「无法验证」提示。
+
+## 应用内更新（Sparkle）与发版步骤
+
+正式版用 Sparkle 2.10.1 检查、下载并安装更新。更新源是公开仓 `forsakesoul/palmhelm` 的 `docs/appcast.xml`（GitHub Pages：`https://forsakesoul.github.io/palmhelm/appcast.xml`），更新包是 GitHub Releases 上的 `Palmhelm.dmg`。App 内 `SUPublicEDKey` 对应 `generate_keys --account palmhelm` 的公钥；私钥只在登录钥匙串（account `palmhelm`）中；丢失会阻断现有发版流程。恢复需满足 Sparkle 的密钥轮换条件（仍持有匹配的 Developer ID，见 https://sparkle-project.org/documentation/#rotating-signing-keys）。
+
+每次正式发版按顺序做：
+
+1. `scripts/build-release-mac.sh` → `scripts/notarize-mac.sh --app <Palmhelm.app>`，得到已 staple 的最终 DMG。
+2. 上传到 GitHub Release（`v<版本>-<构建号>`，资产名 `Palmhelm.dmg`），再从 Release 回下载核对 SHA-256 与 DMG 内 App 的版本、构建号。
+3. `scripts/appcast-item.sh <最终DMG>`：打印一个 `<item>`（脚本自检签名并核对 App 内公钥，不改任何文件）。
+4. 在公开仓 `docs/appcast.xml` 追加该 item 并合入（**先 Release 后 feed**：feed 指向的 Release 必须已可下载）。
+
+回滚：撤回 `docs/appcast.xml` 中的 item 只阻止 Pages 回源后新的 Sparkle 发现；下载页仍指向 latest，已下载或待安装的客户端不受影响，修复靠更高构建号的版本。首个带 Sparkle 的版本（替代 #115 的自研检查）用户须手动安装一次。
 
 ## 付费开发者账号相关待办（账号已开通，相关资源待核；本仓库未做，记在验证账本「阻塞项」）
 
