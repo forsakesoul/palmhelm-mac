@@ -70,11 +70,8 @@ private extension TranscriptItemRow {
     }
     var messageCopyButton: some View {
         let source = messageCopySource
-        let title = MarkdownCopy.messageTitle(partial: source.partial)
-        return Button { MarkdownClipboard.write(source.message) } label: { Image(systemName: "doc.on.doc") }
-            .buttonStyle(.borderless).font(.caption).padding(6)
-            .help(title).accessibilityLabel(title)
-            .opacity(hovering ? 1 : 0)
+        return MarkdownCopyButton(title: MarkdownCopy.messageTitle(partial: source.partial), visible: hovering) { MarkdownClipboard.write(source.message) }
+            .padding(6)
     }
 
     /// 折叠：前几行加渐隐，给「约 N 字」与「展开全文」；展开：全文（已加载的段）；可续读的截断条目始终给「继续加载后文」
