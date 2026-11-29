@@ -70,6 +70,8 @@ final class TranscriptContentHeightTests: XCTestCase {
         var t = TranscriptThread(); t.status = .ok
         t.items = Self.items(40) + [TranscriptItem(id: "tr-last", role: "assistant", text: Self.markdown(999, long: true))]
         s.transcripts["t1"] = t
+        // #199：骨架期间不构建消息行；模拟首个应答已确认（最近确认的线程是 t1 且 status 为 .ok 即不显示骨架），测试量的是确认后的真实内容。
+        s.transcriptConfirmedToken = s.transcriptActivation.activate("t1")
         let settings = EngineSettings(defaults: UserDefaults(suiteName: "palmhelm.o337.settings")!)
         let hv = NSHostingView(rootView: MainWindow().environment(s).environment(BridgeEngine(settings: settings)).environment(settings).frame(width: 900, height: 620))
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 620), styleMask: [.titled], backing: .buffered, defer: false)

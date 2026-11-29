@@ -492,6 +492,8 @@ final class MacRailListTests: XCTestCase {
         var thread = TranscriptThread(); thread.status = .ok
         thread.items = (0..<20).map { TranscriptItem(id: "tr-\($0)", role: $0 % 2 == 0 ? "assistant" : "user", text: "第 \($0) 条消息") }
         s.transcripts["t1"] = thread
+        // #199：骨架期间不构建消息行；模拟首个应答已确认（同 MarkdownG1MacTests），测试量的是确认后的真实内容。
+        s.transcriptConfirmedToken = s.transcriptActivation.activate("t1")
         await settle()
         XCTAssertNotNil(s.railSnapshot.historical["gone"], "合成历史目标进入快照")
 

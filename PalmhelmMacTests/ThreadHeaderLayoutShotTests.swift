@@ -40,6 +40,8 @@ final class ThreadHeaderLayoutShotTests: XCTestCase {
         var thread = TranscriptThread(); thread.status = .ok
         thread.items = TranscriptContentHeightTests.items(14)
         session.transcripts["t1"] = thread
+        // #199：骨架期间不构建消息行；模拟首个应答已确认（最近确认的线程是 t1 且 status 为 .ok 即不显示骨架），测试量的是确认后的真实内容。
+        session.transcriptConfirmedToken = session.transcriptActivation.activate("t1")
         return session
     }
 

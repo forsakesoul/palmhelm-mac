@@ -207,4 +207,18 @@ final class LanguageSwitchMacTests: XCTestCase {
         XCTAssertEqual(DisplayList.join(["甲", "乙"]), "甲，乙")
         XCTAssertEqual(UsageModel.legacyCost((usd: 1, hasUnpriced: true)), "≈$1.00 · 含未报价部分")
     }
+
+    /// #199：env locale 与 Locale.current 不同时 SwiftUI 对每个字面量走慢路径；资源语言就是系统语言时注入 autoupdatingCurrent。
+    /// 每条正例配一条反例（语言不符 / bundle 回落 / bundle 与选定语言不一致）。
+    func testEnvironmentLocaleUsesAutoupdatingOnlyWhenSystemMatchesResourceLanguage() {
+        let fmt = Locale(identifier: "en_US")
+        func pick(_ resource: String, _ current: String, bundle: String?) -> Locale {
+            DisplayLanguageLocale.environmentLocale(resourceLanguage: resource, formattingLocale: fmt, current: Locale(identifier: current), bundlePreferred: bundle)
+        }
+        XCTAssertEqual(pick("zh-Hans", "zh-Hans-CN", bundle: "zh-Hans"), Locale.autoupdatingCurrent, "系统简体中文、选简体中文：快路径")
+        XCTAssertEqual(pick("en", "en_US", bundle: "en"), Locale.autoupdatingCurrent, "系统英文、选英文：快路径")
+        XCTAssertEqual(pick("en", "zh", bundle: "en"), fmt, "系统 zh 选 en：语言不符，保持原行为")
+        XCTAssertEqual(pick("en", "fr_FR", bundle: "en"), fmt, "系统 fr 选 en（bundle 回落）：语言不符，保持原行为")
+        XCTAssertEqual(pick("zh-Hans", "zh-Hans-CN", bundle: "en"), fmt, "bundle 与选定资源语言不一致：保持原行为")
+    }
 }

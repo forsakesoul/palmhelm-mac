@@ -24,6 +24,8 @@ settings:
     # 字符串抽取（#63 批次 3）：SwiftUI 字面量与 String(localized:) 进入 PalmhelmMac/Localizable.xcstrings（中文原文作 key）。
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    # #199：显式 localization 查表每次重新解析 UTF-16 XML 字符串表（点击切会话时 _copyStringTable 占 23%），binary 约快 5 倍。
+    STRINGS_FILE_OUTPUT_ENCODING: binary
 packages:
   # 共享的 Bridge 客户端（模型、HTTP/SSE、SPKI 固定、用量解码）。固定到不可移动的 tag。
   PalmhelmKit:
