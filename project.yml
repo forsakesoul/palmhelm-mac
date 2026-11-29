@@ -19,6 +19,8 @@ settings:
     # 原先为 NO 是因为无 Team ID 的签名下 dyld 会拒绝加载 Xcode 拆出的 PalmhelmMac.debug.dylib（"different Team IDs"）；有 Team ID 后这个原因不再成立。
     # 仍保持 NO（单一可执行文件，不依赖 Debug dylib 加载）：改 YES 需要实机启动验证，本包不运行 App，未验证。
     ENABLE_DEBUG_DYLIB: "NO"
+    # 更新源（#189）：正式版的 appcast 地址；本地 E2E 用命令行覆盖。
+    PALMHELM_UPDATE_FEED_URL: "https://forsakesoul.github.io/palmhelm/appcast.xml"
     # 字符串抽取（#63 批次 3）：SwiftUI 字面量与 String(localized:) 进入 PalmhelmMac/Localizable.xcstrings（中文原文作 key）。
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
@@ -27,6 +29,10 @@ packages:
   PalmhelmKit:
     url: https://github.com/forsakesoul/palmhelm-kit.git
     exactVersion: 0.0.7
+  # Mac 应用内更新（#189）：固定版本，更新包由 EdDSA 与 Apple 代码签名校验。
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 targets:
   PalmhelmMac:
     type: application
@@ -48,6 +54,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: PalmhelmKit
+      - package: Sparkle
     info:
       path: PalmhelmMac/Info.plist
       properties:
@@ -61,6 +68,30 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLSchemes: [palmhelm]
             CFBundleURLName: com.forsakesoul.palmhelm.mac
+        # Sparkle（#189）：默认后台检查并自动下载，退出时安装；公钥由 scripts/appcast-item.sh 自检。
+        SUFeedURL: "$(PALMHELM_UPDATE_FEED_URL)"
+        SUPublicEDKey: "3oozT5bFk9uMXL6VncIFUYY03bt1LV4uxxH6woQ9pCw="
+        SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: true
+    postBuildScripts:
+      - name: 对齐 Sparkle 嵌套组件签名
+        # Sparkle 上游包内的 Autoupdate、Updater.app 与 XPC 服务是 ad-hoc 签名；发行构建中与 App 同身份由内向外重签（#189）。
+        script: |
+          set -eu
+          case " ${SWIFT_ACTIVE_COMPILATION_CONDITIONS:-} " in *" PALMHELM_DISTRIBUTION "*) ;; *) exit 0 ;; esac
+          ID="${EXPANDED_CODE_SIGN_IDENTITY:-}"
+          [ -n "$ID" ] || { echo "发行构建缺少签名身份" >&2; exit 1; }
+          FW="${TARGET_BUILD_DIR}/${FULL_PRODUCT_NAME}/Contents/Frameworks/Sparkle.framework"
+          V="$FW/Versions/B"
+          for c in "$V" "$V/XPCServices/Installer.xpc" "$V/XPCServices/Downloader.xpc" "$V/Autoupdate" "$V/Updater.app"; do
+            [ -e "$c" ] || { echo "缺少 Sparkle 组件：$c" >&2; exit 1; }
+          done
+          codesign --force --options runtime --sign "$ID" "$V/XPCServices/Installer.xpc"
+          codesign --force --options runtime --preserve-metadata=entitlements --sign "$ID" "$V/XPCServices/Downloader.xpc"
+          codesign --force --options runtime --sign "$ID" "$V/Autoupdate"
+          codesign --force --options runtime --sign "$ID" "$V/Updater.app"
+          codesign --force --options runtime --sign "$ID" "$FW"
+        basedOnDependencyAnalysis: false
     entitlements:
       path: PalmhelmMac/PalmhelmMac.entitlements
       properties:

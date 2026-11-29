@@ -40,5 +40,13 @@
 	<string>15.0</string>
 	<key>NSHumanReadableCopyright</key>
 	<string></string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>$(PALMHELM_UPDATE_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>3oozT5bFk9uMXL6VncIFUYY03bt1LV4uxxH6woQ9pCw=</string>
 </dict>
 </plist>

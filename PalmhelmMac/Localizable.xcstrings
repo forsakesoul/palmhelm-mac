@@ -17436,40 +17436,6 @@
       },
       "shouldGenerateSymbols": false
     },
-    "Palmhelm %@ 已发布": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Palmhelm %@ is available"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Palmhelm %@ 已发布"
-          }
-        }
-      }
-    },
-    "下载新版": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载新版"
-          }
-        }
-      }
-    },
     "更新内容": {
       "extractionState": "extracted_with_value",
       "localizations": {
@@ -17483,23 +17449,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新内容"
-          }
-        }
-      }
-    },
-    "跳过此版本": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skip this version"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跳过此版本"
           }
         }
       }
@@ -17521,74 +17470,6 @@
         }
       }
     },
-    "立即检查": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check now"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "立即检查"
-          }
-        }
-      }
-    },
-    "已是最新版本": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You're up to date"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已是最新版本"
-          }
-        }
-      }
-    },
-    "检查失败，请稍后再试": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't check. Try again later."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检查失败，请稍后再试"
-          }
-        }
-      }
-    },
-    "有新版本 %@": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New version %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "有新版本 %@"
-          }
-        }
-      }
-    },
     "有新版本 %@…": {
       "extractionState": "extracted_with_value",
       "localizations": {
@@ -17602,23 +17483,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "有新版本 %@…"
-          }
-        }
-      }
-    },
-    "只会向 GitHub 查询是否有新版本，请求不含任何个人数据；不会自动下载或安装。": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only asks GitHub whether a newer version exists. The request contains no personal data, and nothing is downloaded or installed automatically."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只会向 GitHub 查询是否有新版本，请求不含任何个人数据；不会自动下载或安装。"
           }
         }
       }
@@ -18826,6 +18690,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "名字可能已保存，请切回原连接确认"
+          }
+        }
+      }
+    },
+    "检查更新…": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for Updates…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查更新…"
+          }
+        }
+      }
+    },
+    "自动下载并安装更新": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically download and install updates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动下载并安装更新"
+          }
+        }
+      }
+    },
+    "更新从 GitHub 下载，经签名校验；自动下载的更新会在退出 Palmhelm 后安装，下次打开即为新版。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates download from GitHub and are checked for a valid signature. Automatically downloaded updates install when you quit Palmhelm and are ready the next time you open it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新从 GitHub 下载，经签名校验；自动下载的更新会在退出 Palmhelm 后安装，下次打开即为新版。"
           }
         }
       }
