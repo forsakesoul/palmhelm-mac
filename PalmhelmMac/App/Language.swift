@@ -1,11 +1,23 @@
 import SwiftUI
 import PalmhelmKit
 
+/// 注入的 env locale 选择（纯函数，便于单测）。env locale 与 Locale.current 不同时，SwiftUI 对每个字面量走不缓存的显式 localization 查表（#199），
+/// 所以语言与系统一致且资源语言就是系统语言时改注 autoupdatingCurrent，让 SwiftUI 走有缓存的快路径。
+enum DisplayLanguageLocale {
+    static func environmentLocale(resourceLanguage: String, formattingLocale: Locale, current: Locale, bundlePreferred: String?) -> Locale {
+        guard bundlePreferred == resourceLanguage else { return formattingLocale }
+        let wanted = Locale.Language(identifier: resourceLanguage)
+        guard current.language.languageCode == wanted.languageCode, current.language.script == wanted.script else { return formattingLocale }
+        return Locale.autoupdatingCurrent
+    }
+}
+
 /// 每个自有 scene 根 / NSHostingView 根的语言环境：body 里读 DisplayLanguage 才有 Observation 依赖，
 /// 语言改变时只重算这一层 modifier（不 .id 重建、不碰 Session/Engine），子视图里读过垫片的叶子各自失效。
 private struct DisplayLanguageEnvironment: ViewModifier {
     func body(content: Content) -> some View {
-        content.environment(\.locale, DisplayLanguage.shared.context.formattingLocale)
+        let context = DisplayLanguage.shared.context // 读取以登记 Observation 依赖，切换语言时仍即时生效
+        content.environment(\.locale, DisplayLanguageLocale.environmentLocale(resourceLanguage: context.resourceLanguage, formattingLocale: context.formattingLocale, current: Locale.current, bundlePreferred: Bundle.main.preferredLocalizations.first))
     }
 }
 

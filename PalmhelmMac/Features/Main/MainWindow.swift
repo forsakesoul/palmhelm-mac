@@ -235,6 +235,8 @@ private struct ThreadColumn: View {
     @State private var hasNewBelow = false
     /// 骨架确认后已在界面上的块：之后新增的块才淡入（#88 S4）。
     @State private var knownIds: Set<String> = []
+    /// knownIds 所属的线程：挂载首帧 knownIds 尚未记录（为空）时不让整列淡入（#199）。
+    @State private var knownFor: String?
     private var mode: Int { session.threadMode }
     /// 头部必须显示的其它条件：派发 sheet / 说明 / 反馈、窗口被遮挡 / 最小化、终端页。
     private var chromeForce: Bool { threadIssueShown || threadIssueNoteShown || revealNote != nil || revealing || !windowVisible || mode == 1 || ledger != nil || detailsShown || session.located.map { $0.threadId == threadId } == true }
@@ -270,75 +272,80 @@ private struct ThreadColumn: View {
                         // VStack（非懒加载）：LazyVStack 按估高声明内容高度，底部的行没被计入，最新回复滚不到（O1-336）。
                         VStack(alignment: .leading, spacing: 10) {
                             MacChromeSpacer(chrome: chrome) // 头部叶子的固定占位（高 H，不随进度变）
-                            let rows = session.rows(for: threadId)
-                            let showingTranscript = session.transcripts[threadId]?.status == .ok
-                            if noneOnline {
-                                Label("现在没有在线的 agent：在 Herdr 里打开或恢复一个 agent 窗格后会自动出现；离线目标以前的记录仍可翻看", systemImage: "moon.zzz")
-                                    .font(.callout).foregroundStyle(.secondary).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                            }
-                            if rows.isEmpty, !showingTranscript, session.link == .connecting { EmptyView() } // 同步中的骨架改在视口 overlay 显示：不向滚动内容塞占位，也不叠空态
-                            else if rows.isEmpty, !showingTranscript { emptyState(target).frame(maxWidth: .infinity).padding(.top, 80) } // 正在显示会话记录时不叠旧空态（A1-121 F7）
-                            else if !noneOnline, let t = target, session.targetOnline(t.id) == false {
-                                Label("这个 agent 现在不在线，消息暂时送不到；下面是以前的记录", systemImage: "moon.zzz").font(.caption).foregroundStyle(.secondary)
-                            }
-                            if session.located?.threadId == threadId, session.transcripts[threadId]?.pinnedHit != nil {
-                                HStack(spacing: 8) {
-                                    Label("正在看搜索命中的记录", systemImage: "scope").font(.caption).foregroundStyle(.secondary)
-                                    Spacer(minLength: 0)
-                                    Button("回到最新") { chrome.reset(); Task { await session.returnToLatest(threadId) } }.controlSize(.small) // 显式回最新：先显示并作废旧恢复票据，再发异步请求
+                            if !session.transcriptShowsSkeleton(threadId) { // #199：骨架期间不构建消息行，点击当帧只布局骨架
+                                let rows = session.rows(for: threadId)
+                                let showingTranscript = session.transcripts[threadId]?.status == .ok
+                                if noneOnline {
+                                    Label("现在没有在线的 agent：在 Herdr 里打开或恢复一个 agent 窗格后会自动出现；离线目标以前的记录仍可翻看", systemImage: "moon.zzz")
+                                        .font(.callout).foregroundStyle(.secondary).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
                                 }
-                                .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                            }
-                            if let t = session.transcripts[threadId], t.status == .ok, t.hasRowsBelowWindow || t.hasNewer, session.located?.threadId != threadId {
-                                HStack(spacing: 8) {
-                                    Label("只显示较早的 \(TranscriptThread.renderLimit) 行，较新的记录已收起", systemImage: "list.bullet").font(.caption).foregroundStyle(.secondary)
-                                    Spacer(minLength: 0)
-                                    Button("回到最新") { chrome.reset(); Task { await session.jumpToLatestTranscript(threadId) } }.controlSize(.small)
+                                if rows.isEmpty, !showingTranscript, session.link == .connecting { EmptyView() } // 同步中的骨架改在视口 overlay 显示：不向滚动内容塞占位，也不叠空态
+                                else if rows.isEmpty, !showingTranscript { emptyState(target).frame(maxWidth: .infinity).padding(.top, 80) } // 正在显示会话记录时不叠旧空态（A1-121 F7）
+                                else if !noneOnline, let t = target, session.targetOnline(t.id) == false {
+                                    Label("这个 agent 现在不在线，消息暂时送不到；下面是以前的记录", systemImage: "moon.zzz").font(.caption).foregroundStyle(.secondary)
                                 }
-                                .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                            }
-                            if let n = session.locateNote { Label(n.text, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
-                            if let t = session.transcripts[threadId], t.stale, t.status == .ok { // 临时失败：保留已核验内容，显示陈旧状态与重试
-                                HStack(spacing: 8) {
-                                    Text("无法更新，显示的是上次内容").font(.caption).foregroundStyle(.secondary)
-                                    Spacer(minLength: 0)
-                                    Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small)
+                                if session.located?.threadId == threadId, session.transcripts[threadId]?.pinnedHit != nil {
+                                    HStack(spacing: 8) {
+                                        Label("正在看搜索命中的记录", systemImage: "scope").font(.caption).foregroundStyle(.secondary)
+                                        Spacer(minLength: 0)
+                                        Button("回到最新") { chrome.reset(); Task { await session.returnToLatest(threadId) } }.controlSize(.small) // 显式回最新：先显示并作废旧恢复票据，再发异步请求
+                                    }
+                                    .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
                                 }
-                                .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                            }
-                            if let t = session.transcripts[threadId], t.status == .ok {
-                                TranscriptTopMarker(thread: t) {
-                                    // 本地展开：停在新窗口顶部；网络前插：停在原来的第一条（它仍在窗口内）
-                                    let local = t.hasRowsAboveWindow
-                                    let first = t.visibleItems.first?.id
-                                    Task { await session.loadTranscriptOlder(threadId); if let target = local ? session.transcripts[threadId]?.visibleItems.first?.id : first { proxy.scrollTo(target, anchor: .top) } }
+                                if let t = session.transcripts[threadId], t.status == .ok, t.hasRowsBelowWindow || t.hasNewer, session.located?.threadId != threadId {
+                                    HStack(spacing: 8) {
+                                        Label("只显示较早的 \(TranscriptThread.renderLimit) 行，较新的记录已收起", systemImage: "list.bullet").font(.caption).foregroundStyle(.secondary)
+                                        Spacer(minLength: 0)
+                                        Button("回到最新") { chrome.reset(); Task { await session.jumpToLatestTranscript(threadId) } }.controlSize(.small)
+                                    }
+                                    .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
                                 }
-                                // owner 操作按发起位置（transcript 条目锚）渲染，原发送时间与位置不因结果到达而改变；一次投影，数据变化才重算。
-                                let ownerPlacement = session.ownerPlacement(threadId: threadId, visibleItemIds: Set(t.visibleItems.map(\.id)))
-                                ForEach(Array(t.visibleItems)) { item in let _ = MacRenderCounter.bump("row"); TranscriptItemRow(item: item, highlight: session.located?.highlight(for: threadId), agentWorking: session.targetWorking(threadId), linkedCommand: session.linkedCommand(item.receipt), status: session.recordStatus(item.receipt), folding: foldingFor(item, threadId: threadId, proxy: proxy)).id(item.id).palmhelmReveal().modifier(FadeInOnAppear(enabled: session.transcriptSettled(threadId) && !knownIds.contains(item.id)))
-                                    ForEach(ownerPlacement.after[item.id] ?? []) { m in echoRow(m) } }
-                                // 尾部一次投影（#89 片 B）：期限行 + 补行 + 本机回显按实际行集合去重；历史 / 定位窗为空。回显的显示规则在 MacSession.pendingEchoes。
-                                let tail = session.threadTail(threadId: threadId)
-                                ForEach(tail.commandRows) { c in RowView(row: .command(c)).id(c.key) }
-                                ForEach(tail.echoes) { m in echoRow(m) } // 刚发、还没进记录的本机消息；面板 / 任务等操作的回执按 replyTo 跟在气泡下面（回执不在会话记录里）
-                                // 本机操作记录（owner 操作如解除占用）：锚不在可见窗的旧操作，保留原发送时间，只在最新窗出现（片 A 的 ownerPlacement）。
-                                if !ownerPlacement.local.isEmpty {
-                                    Text("本机操作记录（原发送时间）").font(.caption2).foregroundStyle(.secondary)
-                                    ForEach(ownerPlacement.local) { m in echoRow(m) }
+                                if let n = session.locateNote { Label(n.text, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
+                                if let t = session.transcripts[threadId], t.stale, t.status == .ok { // 临时失败：保留已核验内容，显示陈旧状态与重试
+                                    HStack(spacing: 8) {
+                                        Text("无法更新，显示的是上次内容").font(.caption).foregroundStyle(.secondary)
+                                        Spacer(minLength: 0)
+                                        Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small)
+                                    }
+                                    .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
                                 }
-                                if session.commandWindow.truncated { // 窗口截断是 scope 级事实：不宣称本目标漏了几条
-                                    Text("当前只显示部分消息，可查看消息账本").font(.caption2).foregroundStyle(.secondary)
+                                if let t = session.transcripts[threadId], t.status == .ok {
+                                    TranscriptTopMarker(thread: t) {
+                                        // 本地展开：停在新窗口顶部；网络前插：停在原来的第一条（它仍在窗口内）
+                                        let local = t.hasRowsAboveWindow
+                                        let first = t.visibleItems.first?.id
+                                        Task { await session.loadTranscriptOlder(threadId); if let target = local ? session.transcripts[threadId]?.visibleItems.first?.id : first { proxy.scrollTo(target, anchor: .top) } }
+                                    }
+                                    // owner 操作按发起位置（transcript 条目锚）渲染，原发送时间与位置不因结果到达而改变；一次投影，数据变化才重算。
+                                    let ownerPlacement = session.ownerPlacement(threadId: threadId, visibleItemIds: Set(t.visibleItems.map(\.id)))
+                                    ForEach(Array(t.visibleItems)) { item in let _ = MacRenderCounter.bump("row"); TranscriptItemRow(item: item, highlight: session.located?.highlight(for: threadId), agentWorking: session.targetWorking(threadId), linkedCommand: session.linkedCommand(item.receipt), status: session.recordStatus(item.receipt), folding: foldingFor(item, threadId: threadId, proxy: proxy)).id(item.id).palmhelmReveal().modifier(FadeInOnAppear(enabled: session.transcriptSettled(threadId) && knownFor == threadId && !knownIds.contains(item.id)))
+                                        ForEach(ownerPlacement.after[item.id] ?? []) { m in echoRow(m) } }
+                                    // 尾部一次投影（#89 片 B）：期限行 + 补行 + 本机回显按实际行集合去重；历史 / 定位窗为空。回显的显示规则在 MacSession.pendingEchoes。
+                                    let tail = session.threadTail(threadId: threadId)
+                                    ForEach(tail.commandRows) { c in RowView(row: .command(c)).id(c.key) }
+                                    ForEach(tail.echoes) { m in echoRow(m) } // 刚发、还没进记录的本机消息；面板 / 任务等操作的回执按 replyTo 跟在气泡下面（回执不在会话记录里）
+                                    // 本机操作记录（owner 操作如解除占用）：锚不在可见窗的旧操作，保留原发送时间，只在最新窗出现（片 A 的 ownerPlacement）。
+                                    if !ownerPlacement.local.isEmpty {
+                                        Text("本机操作记录（原发送时间）").font(.caption2).foregroundStyle(.secondary)
+                                        ForEach(ownerPlacement.local) { m in echoRow(m) }
+                                    }
+                                    if session.commandWindow.truncated { // 窗口截断是 scope 级事实：不宣称本目标漏了几条
+                                        Text("当前只显示部分消息，可查看消息账本").font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                } else {
+                                    if let t = session.transcripts[threadId], t.status != .loading { TranscriptUnavailableCard(status: t.status, reason: t.unavailableReason) }
+                                    if let t = session.transcripts[threadId], case .failed = t.status { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
+                                    ForEach(QueueCardCoverage.visible(rows, cardShown: { session.messageStatus(for: $0).card != nil })) { row in RowView(row: row, onRestore: restore, restoreEnabled: canEdit).id(row.id).palmhelmReveal() }
                                 }
-                            } else {
-                                if let t = session.transcripts[threadId], t.status != .loading { TranscriptUnavailableCard(status: t.status, reason: t.unavailableReason) }
-                                if let t = session.transcripts[threadId], case .failed = t.status { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
-                                ForEach(QueueCardCoverage.visible(rows, cardShown: { session.messageStatus(for: $0).card != nil })) { row in RowView(row: row, onRestore: restore, restoreEnabled: canEdit).id(row.id).palmhelmReveal() }
                             }
                         Color.clear.frame(height: 1).id("bottom")
                         }
                         .padding(16)
                         .palmhelmAnimation(session.rows(for: threadId).map(\.id), quick: true)
+                        // 骨架门禁与淡入状态挂在消息区 VStack 上（不在 ScrollView 修饰链里）：整条链过长会触发类型推断超时（#199）。
+                        .onChange(of: session.transcriptSettled(threadId)) { _, settled in if settled { markKnownItems(threadId) } }
+                        .onChange(of: session.transcriptShowsSkeleton(threadId)) { _, showing in if !showing { contentMounted(proxy, threadId) } }
                     }
                     .defaultScrollAnchor(.bottom) // 打开对话直接停在最新一条，不用手动滑到底
                     .id(threadId) // 换线程重建滚动视图，锚点重新生效
@@ -358,17 +365,7 @@ private struct ThreadColumn: View {
                     .onChange(of: threadId) { _, id in if MacDiagnostics.enabled { chrome.jumpToLatestForTest = jumpToLatestAction(proxy, id) } }
                     .onDisappear { chrome.jumpToLatestForTest = nil }
                     #endif
-                    .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }, action: { old, new in
-                        // 布局（内容高度 / 视口 / 内边距）变化是否静默由 Kit 状态的时间门控决定，这里只上报事实；y 标准化为 contentOffset.y + contentInsets.top
-                        let layoutChanged = old.contentSize != new.contentSize || old.containerSize != new.containerSize || old.contentInsets != new.contentInsets
-                        let rawAtBottom = ThreadFollowRules.atBottom(contentOffsetY: new.contentOffset.y, contentHeight: new.contentSize.height, containerHeight: new.containerSize.height + new.contentInsets.top, contentInsetBottom: 0)
-                        #if DEBUG
-                        let digest = !MacDiagnostics.enabled ? "" : "c\(Int(new.containerSize.height)) i\(Int(new.contentInsets.top))/\(Int(new.contentInsets.bottom)) s\(Int(new.contentSize.height)) f\(Int(footerHeight)) o\(Int(new.contentOffset.y))"
-                        chrome.observeGeometry(offsetY: MacThreadChrome.normalizedOffset(contentOffsetY: new.contentOffset.y, insetTop: new.contentInsets.top, contentHeight: new.contentSize.height, containerHeight: new.containerSize.height, insetBottom: new.contentInsets.bottom), rawAtBottom: rawAtBottom, layoutChanged: layoutChanged, digest: digest)
-                        #else
-                        chrome.observeGeometry(offsetY: MacThreadChrome.normalizedOffset(contentOffsetY: new.contentOffset.y, insetTop: new.contentInsets.top, contentHeight: new.contentSize.height, containerHeight: new.containerSize.height, insetBottom: new.contentInsets.bottom), rawAtBottom: rawAtBottom, layoutChanged: layoutChanged)
-                        #endif
-                    })
+                    .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }, action: observeThreadGeometry)
                     .onScrollPhaseChange { _, phase in chrome.phaseChanged(to: HeaderCollapsePhase(phase)) }
                     .onPreferenceChange(FooterHeightKey.self) { footerHeight = $0 }
                     .onChange(of: footerHeight) { _, _ in followBottom(proxy, threadId) }
@@ -386,11 +383,10 @@ private struct ThreadColumn: View {
                     .onChange(of: session.sent) { _, _ in autoRestore() } // eventKey 可能晚于拒绝回执到达，两者任一变化都检查
                     .onChange(of: threadId) { _, id in // 切线程：贴底重新开始，旧的排队滚底失效（S2）
                         stuck = true; followTask?.cancel(); followTask = nil
-                        expandedItems = []; holdUnfolded = []; knownIds = [] // 展开、保留与淡入状态按线程重来
+                        expandedItems = []; holdUnfolded = []; knownIds = []; knownFor = nil // 展开、保留与淡入状态按线程重来
                         session.markSeen(id); Task { await session.loadTranscriptLatest(id) }
                         syncTranscriptActivity(id)
                     }
-                    .onChange(of: session.transcriptSettled(threadId)) { _, settled in if settled { knownIds = Set(session.transcripts[threadId]?.items.map(\.id) ?? []) } }
                     .onChange(of: session.transcripts[threadId]?.items.last) { _, last in
                         followBottom(proxy, threadId) // 流式增长同 id 也要跟随
                         if !stuck, session.located?.threadId != threadId { hasNewBelow = true }
@@ -544,6 +540,33 @@ private struct ThreadColumn: View {
                 proxy.scrollTo(anchor, anchor: .top)
             }
         }
+    }
+
+    /// 骨架确认后：确认时已在界面上的块不淡入（#88 S4），之后新增的才淡入；knownFor 让挂载首帧不整列淡入（#199）。
+    private func markKnownItems(_ threadId: String) {
+        knownIds = Set(session.transcripts[threadId]?.items.map(\.id) ?? [])
+        knownFor = threadId
+    }
+
+    /// 骨架结束、消息行挂载后补一次定位 / 贴底（#199）：304 时 items 不变，onChange(items.last) 不会触发；
+    /// located 先于内容挂载时，onAppear / onChange(located) 的 scrollTo 找不到目标，由这里补上。
+    private func contentMounted(_ proxy: ScrollViewProxy, _ threadId: String) {
+        if let l = session.located, l.threadId == threadId { Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } }
+        else { followBottom(proxy, threadId) }
+    }
+
+    /// 滚动几何上报（#199 拆出：内联闭包与整条 modifier 链一起推断会超时）。
+    private func observeThreadGeometry(_ old: ScrollGeometry, _ new: ScrollGeometry) {
+        // 布局（内容高度 / 视口 / 内边距）变化是否静默由 Kit 状态的时间门控决定，这里只上报事实；y 标准化为 contentOffset.y + contentInsets.top
+        let layoutChanged = old.contentSize != new.contentSize || old.containerSize != new.containerSize || old.contentInsets != new.contentInsets
+        let rawAtBottom = ThreadFollowRules.atBottom(contentOffsetY: new.contentOffset.y, contentHeight: new.contentSize.height, containerHeight: new.containerSize.height + new.contentInsets.top, contentInsetBottom: 0)
+        let offsetY: CGFloat = MacThreadChrome.normalizedOffset(contentOffsetY: new.contentOffset.y, insetTop: new.contentInsets.top, contentHeight: new.contentSize.height, containerHeight: new.containerSize.height, insetBottom: new.contentInsets.bottom)
+        #if DEBUG
+        let digest: String = !MacDiagnostics.enabled ? "" : "c\(Int(new.containerSize.height)) i\(Int(new.contentInsets.top))/\(Int(new.contentInsets.bottom)) s\(Int(new.contentSize.height)) f\(Int(footerHeight)) o\(Int(new.contentOffset.y))"
+        chrome.observeGeometry(offsetY: offsetY, rawAtBottom: rawAtBottom, layoutChanged: layoutChanged, digest: digest)
+        #else
+        chrome.observeGeometry(offsetY: offsetY, rawAtBottom: rawAtBottom, layoutChanged: layoutChanged)
+        #endif
     }
 
     /// 贴底时排队一次跟随到底部锚点（G）。单飞：新计划替换旧计划；执行前复核当前意图（S2），
