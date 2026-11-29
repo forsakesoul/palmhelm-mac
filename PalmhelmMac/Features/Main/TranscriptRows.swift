@@ -17,6 +17,8 @@ struct TranscriptItemRow: View {
     var status: MessageStatus? = nil
     /// 长回复的折叠与按段展开；nil 表示这一行不参与折叠（用户消息、短回复、正在写的最新回复）。
     var folding: TranscriptRowFolding? = nil
+    /// 鼠标是否悬停在本行气泡上：悬停时才显示整条复制按钮（按钮 opacity 显隐，读屏树中始终存在）。
+    @State private var hovering = false
 
     var body: some View {
         switch TranscriptRole(rawValue: item.role) {
@@ -26,6 +28,8 @@ struct TranscriptItemRow: View {
                 VStack(alignment: .trailing, spacing: 3) {
                     let shown = item.displayed
                     MarkdownText(text: shown.text + (item.truncated ? "…" : ""), highlight: hl(raw: item.text, shown: shown), copy: MarkdownCopySource.item(item, expansion: nil, shown: shown, blocks: true)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(alignment: .topTrailing) { messageCopyButton }
+                        .onHover { hovering = $0 }
                     HStack(spacing: 4) {
                         if item.receipt != nil { Circle().fill(PalmhelmTheme.accent).frame(width: 6, height: 6) }
                         Text(TranscriptCopy.sourceLine(item, agentWorking: agentWorking, command: linkedCommand, resolvedStatus: status?.label, showsStatus: status?.card == nil))
@@ -50,6 +54,8 @@ struct TranscriptItemRow: View {
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(PalmhelmTheme.bubbleAgent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(alignment: .topTrailing) { messageCopyButton }
+                .onHover { hovering = $0 }
                 Spacer(minLength: 120)
             }
         }
@@ -57,6 +63,17 @@ struct TranscriptItemRow: View {
 }
 
 private extension TranscriptItemRow {
+    /// macOS 上可选正文的右键被系统文本菜单接管：悬停按钮是整条复制的稳定入口（#168 验收）。
+    /// 折叠时与正文的 whole(item, expansion: nil) 一致；展开时与正文的 item(…, expansion:) 的 message/partial 一致。
+    var messageCopySource: MarkdownCopySource {
+        MarkdownCopySource.whole(item, expansion: folding.flatMap { $0.folded ? nil : $0.expansion })
+    }
+    var messageCopyButton: some View {
+        let source = messageCopySource
+        return MarkdownCopyButton(title: MarkdownCopy.messageTitle(partial: source.partial), visible: hovering) { MarkdownClipboard.write(source.message) }
+            .padding(6)
+    }
+
     /// 折叠：前几行加渐隐，给「约 N 字」与「展开全文」；展开：全文（已加载的段）；可续读的截断条目始终给「继续加载后文」
     /// （与折叠状态无关，#88 S4 R4）；旧 Bridge 没有令牌的截断条目只说明，不给假按钮。
     /// 折叠底栏的文字：约 N 字（服务端截断时 N 为已显示的字数），并接时间。
