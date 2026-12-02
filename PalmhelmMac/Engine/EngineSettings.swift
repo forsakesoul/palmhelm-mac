@@ -30,7 +30,7 @@ final class EngineSettings {
     var hostnames: String { didSet { d.set(hostnames, forKey: "engine.hostnames") } } // Tailscale MagicDNS 主机名（.ts.net），手机用它连 Tailscale
     var port: Int { didSet { d.set(port, forKey: "engine.port") } }
     var dispatchEnabled: Bool { didSet { d.set(dispatchEnabled, forKey: "engine.dispatch") } }
-    /// #21：允许读取 Issue 的 owner/repo 列表（BRIDGE_GITHUB_ISSUE_REPOS，逗号分隔，缺省空）。只在本机生效，重启 Bridge 后生效。
+    /// #21：允许读取 Issue 的 owner/repo 列表（BRIDGE_GITHUB_ISSUE_REPOS，逗号分隔，缺省空）。仅用于 Bridge 首次导入与旧版迁移；日常增删走 Bridge 的来源清单（M3 §5）。
     var githubIssueRepos: [String] { didSet { d.set(githubIssueRepos.joined(separator: ","), forKey: "engine.githubIssueRepos") } }
     var targetGroup: String { didSet { d.set(targetGroup, forKey: "engine.targetGroup") } }
     // 飞书（可选）：开启即组合模式；关闭即独立模式（只有设备直连）。

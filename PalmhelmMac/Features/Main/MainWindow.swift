@@ -15,8 +15,6 @@ struct MainWindow: View {
     @State private var sidebarTemp = false // 窄窗里的临时展开（回宽窗即清）
     @State private var alertsShown = false
     @State private var issueShown = false // #21：新任务…（派发 Issue / 需求）
-    @State private var issueNoteShown = false // 派发 sheet 放弃结果未知的请求后的固定说明
-    @State private var issueNote = ""
     @State private var proxyWidth: CGFloat = 1200
     /// 侧栏宽度（#29）：拖分隔条调整，存在 AppDefaults（SidebarWidth），重启后恢复；显示时再按可用宽度夹取。
     @State private var sidebarWidth: CGFloat = SidebarWidth.load(AppDefaults.standard) // 保存的意图宽度：只在松手时改写
@@ -65,12 +63,11 @@ struct MainWindow: View {
         // 身份变化已结束本次展示；弹层仍开着就按新身份重开批次，不依赖再次打开
         .onChange(of: session.reminderIdentity.id) { _, _ in if alertsShown { session.openReminders() } }
         .sheet(isPresented: $issueShown) {
-            IssueTaskSheet(preselectedTargetId: session.selectedTarget, onAccepted: { id in session.selectTarget(id) },
-                           onAbandoned: { issueNote = $0; issueNoteShown = true })
+            // 顶栏入口不再隐式锁定当前选中会话（M2 §1）：目标由用户在候选中明确选择。
+            IssueTaskSheet(entry: .toolbar, onViewTask: { session.openIssueTask($0) })
                 .environment(session)
         }
         .onChange(of: session.connectionEpoch) { _, _ in issueShown = false } // 连接切换即关闭派发 sheet
-        .alert("派发未确认", isPresented: $issueNoteShown) { Button("好") {} } message: { Text(issueNote) }
         .alert("这份报告会是中文", isPresented: Binding(get: { session.reportLanguageNotice }, set: { if !$0 { session.reportLanguageNotice = false } })) { Button("好") {} } message: { Text("这台 Mac 上的 Bridge 还不能生成英文报告，面板 / 任务的内容会是中文。升级到 Bridge 0.3.12 后即可得到英文。") }
         .toolbar {
             if #available(macOS 26.0, *) {
@@ -187,8 +184,6 @@ private struct LaunchView: View {
 private struct ThreadColumn: View {
     @Environment(MacSession.self) private var session
     @State private var threadIssueShown = false // #21：线程「⋯」派发任务（预选本线程）
-    @State private var threadIssueNoteShown = false
-    @State private var threadIssueNote = ""
     /// 只读消息账本（#89 片 B）：捕获打开时的 scope，换目标 / 连接 / Bridge 即关闭。
     @State private var ledger: LedgerScope?
     /// 「解除 Bridge 占用…」确认前捕获的对象（A2-000 #2）：当前线程自己的 targetId + 账本 scope。
@@ -239,7 +234,7 @@ private struct ThreadColumn: View {
     @State private var knownFor: String?
     private var mode: Int { session.threadMode }
     /// 头部必须显示的其它条件：派发 sheet / 说明 / 反馈、窗口被遮挡 / 最小化、终端页。
-    private var chromeForce: Bool { threadIssueShown || threadIssueNoteShown || revealNote != nil || revealing || !windowVisible || mode == 1 || ledger != nil || detailsShown || session.located.map { $0.threadId == threadId } == true }
+    private var chromeForce: Bool { threadIssueShown || revealNote != nil || revealing || !windowVisible || mode == 1 || ledger != nil || detailsShown || session.located.map { $0.threadId == threadId } == true }
     /// 当前窗口是否为真正最新：非定位页、窗口下方无行、无被裁掉的较新内容（只有此时的贴底才强制显示）。
     private func latestWindowNow(_ id: String) -> Bool {
         guard let t = session.transcripts[id], t.status == .ok else { return true }
@@ -310,6 +305,9 @@ private struct ThreadColumn: View {
                                     }
                                     .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
                                 }
+                                if let note = session.issueTaskRevealNote, session.issueTaskReveal?.targetId == threadId {
+                                    Text(note.text).font(.caption).foregroundStyle(.secondary).padding(.vertical, 4)
+                                }
                                 if let t = session.transcripts[threadId], t.status == .ok {
                                     TranscriptTopMarker(thread: t) {
                                         // 本地展开：停在新窗口顶部；网络前插：停在原来的第一条（它仍在窗口内）
@@ -377,6 +375,7 @@ private struct ThreadColumn: View {
                     .onAppear { // 从搜索进入（或重新打开同一命中）时停在命中那条；否则由最新页接管
                         session.markSeen(threadId)
                         if let l = session.located, l.threadId == threadId { Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } }
+                        applyIssueTaskReveal(proxy, threadId) // 新挂载的线程：意图仍有效时同样定位（M2 §5）
                         Task { await session.loadTranscriptLatest(threadId) }
                         threadVisible = true; syncTranscriptActivity(threadId)
                     }
@@ -418,6 +417,8 @@ private struct ThreadColumn: View {
                         }
                     }
                     .onChange(of: session.located) { _, l in if let l, l.threadId == threadId { proxy.scrollTo(l.itemId, anchor: .center) } } // 定位：滚到命中并居中
+                    .onChange(of: session.issueTaskReveal) { _, _ in applyIssueTaskReveal(proxy, threadId) }
+                    .onChange(of: visibleItemCount(threadId)) { _, _ in applyIssueTaskReveal(proxy, threadId) }
                     .onDisappear { threadVisible = false; syncTranscriptActivity(threadId) }
                 }
                 MacChromeHeader(chrome: chrome) { threadHeader(threadId, target: target) }
@@ -571,6 +572,32 @@ private struct ThreadColumn: View {
 
     /// 贴底时排队一次跟随到底部锚点（G）。单飞：新计划替换旧计划；执行前复核当前意图（S2），
     /// 上翻、定位、终端页或切线程都会放弃这次滚动。
+    /// 「查看任务」的精确回跳（M2 §5）：只在同一连接、同一导航意图、同一线程里生效；按 eventKey 唯一命中才滚动，否则降级为打开线程并说明。
+    /// 记录尚未加载时保持待定，等记录到达再判断；每个意图只处理一次。
+    private func applyIssueTaskReveal(_ proxy: ScrollViewProxy, _ threadId: String) {
+        guard let reveal = session.issueTaskReveal, reveal.serial == session.navSerial,
+              reveal.epoch == session.connectionEpoch, reveal.targetId == threadId,
+              session.issueTaskRevealDone != reveal.serial,
+              let t = session.transcripts[threadId], t.status == .ok, !t.stale, !session.transcriptShowsSkeleton(threadId) else { return }
+        if let id = IssueTaskRevealRules.matchingItemId(Array(t.visibleItems), eventKey: reveal.eventKey) {
+            session.finishIssueTaskReveal(serial: reveal.serial, note: nil)
+            // 命中即取消排队中的贴底跟随并脱离贴底：否则最新页到达会把视图拉回底部（M2 §5）。
+            followTask?.cancel(); followTask = nil; stuck = false
+            // 新挂载的滚动区布局未落定，延后再滚（同搜索定位）；滚动前确认仍是同一意图与线程。
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(80))
+                guard session.issueTaskReveal?.serial == reveal.serial, session.navSerial == reveal.serial,
+                      session.connectionEpoch == reveal.epoch, session.issueTaskReveal?.targetId == threadId else { return }
+                proxy.scrollTo(id, anchor: .center)
+                stuck = false   // 布局落定后再脱离贴底，防止这段时间内的高度变化把它重新贴回底部（R1）
+            }
+        } else {
+            session.finishIssueTaskReveal(serial: reveal.serial, note: LText(String(localized: "已打开原会话，暂未定位到这条任务，记录可能还在同步。")))
+        }
+    }
+
+    private func visibleItemCount(_ threadId: String) -> Int { session.transcripts[threadId]?.visibleItems.count ?? -1 }
+
     private func followBottom(_ proxy: ScrollViewProxy, _ threadId: String) {
         guard ThreadFollow.follows(stuck: stuck, pinnedHit: session.transcripts[threadId]?.pinnedHit, threadMode: session.threadMode) else { return }
         followTask?.cancel()
@@ -601,7 +628,7 @@ private struct ThreadColumn: View {
     /// 线程「⋯」预选入口（#21 S2）：打开派发 sheet，预选当前会话；只读设备禁用并写明原因。sheet / 对话框挂在这里：常驻行永远在，头部收起时也能弹。
     @ViewBuilder private func threadMoreMenu(_ threadId: String, target: TargetSummary?) -> some View {
         Menu {
-            Button("派发任务…") { threadIssueShown = true }.disabled(!session.canControl)
+            Button("派发任务…") { threadIssueShown = true }.disabled(!session.isPaired) // 只读设备可浏览；预览与确认仍由 sheet 的门禁控制
             if !session.canControl { Text("此设备只有查看权限，不能派发任务") }
             // 只读设备也能查看；不包在 canControl 禁用里。
             Button("消息账本") { ledger = session.ledgerScope(threadId) }.disabled(session.ledgerScope(threadId) == nil)
@@ -623,8 +650,7 @@ private struct ThreadColumn: View {
         .fixedSize()
         .accessibilityLabel("线程更多")
         .sheet(isPresented: $threadIssueShown) {
-            IssueTaskSheet(preselectedTargetId: threadId, onAccepted: { id in session.selectTarget(id) },
-                           onAbandoned: { threadIssueNote = $0; threadIssueNoteShown = true }).environment(session)
+            IssueTaskSheet(entry: .thread(targetId: threadId), onViewTask: { session.openIssueTask($0) }).environment(session)
         }
         .sheet(isPresented: $threadRenameShown) {
             ConversationRenameSheet(current: target?.customTitle, onSave: { value in
@@ -640,7 +666,6 @@ private struct ThreadColumn: View {
         .onAppear { MacLedgerTestHook.open = { ledger = session.ledgerScope(threadId) } }
         .onDisappear { MacLedgerTestHook.open = nil }
         #endif
-        .alert("派发未确认", isPresented: $threadIssueNoteShown) { Button("好") {} } message: { Text(threadIssueNote) }
         .confirmationDialog(resetRequest.map { String(localized: "解除 \($0.displayName) 的 Bridge 占用？") } ?? "", isPresented: Binding(get: { resetRequest != nil }, set: { if !$0 { resetRequest = nil } }), titleVisibility: .visible, presenting: resetRequest) { req in
             Button("解除占用", role: .destructive) {
                 resetRequest = nil

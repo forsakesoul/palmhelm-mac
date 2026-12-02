@@ -102,4 +102,48 @@ final class IssueTaskGateMacTests: XCTestCase {
         _ = try await s.issueTaskCreateChecked(request())
         XCTAssertEqual(t.creates, 1)
     }
+
+    // M4 §4：真实 Create 入口对 v2 请求格式一律零传输，即使设置了传输替身（override 不解锁）。
+    func testM4CreateRejectsV2EvenWithTransportOverride() async throws {
+        let session = MacSession()
+        let transport = CreateCountingTransport()
+        session.issueTaskTransportOverride = { transport }
+        let base = IssueTaskRequest(targetId: "t1", destinationVersion: "dv", source: .manual(title: "T", description: "D", referenceUrl: nil),
+                                    instructions: "x", ackClosed: false, clientMsgId: "00000000-0000-4000-8000-0000000000e1", textDigest: "d")
+        let v2Requests = [
+            IssueTaskRequest(targetId: base.targetId, destinationVersion: base.destinationVersion, source: base.source, instructions: base.instructions,
+                             ackClosed: false, clientMsgId: base.clientMsgId, textDigest: base.textDigest, templateVersion: 1),
+            IssueTaskRequest(targetId: base.targetId, destinationVersion: base.destinationVersion, source: base.source, instructions: base.instructions,
+                             ackClosed: false, clientMsgId: base.clientMsgId, textDigest: base.textDigest, intent: .review),
+            IssueTaskRequest(targetId: base.targetId, destinationVersion: base.destinationVersion, source: base.source, instructions: base.instructions,
+                             ackClosed: false, clientMsgId: base.clientMsgId, textDigest: base.textDigest,
+                             comments: [IssueTaskCommentRef(id: "c1", version: "v1")]),
+            IssueTaskRequest(targetId: base.targetId, destinationVersion: base.destinationVersion, source: base.source, instructions: base.instructions,
+                             ackClosed: false, clientMsgId: base.clientMsgId, textDigest: base.textDigest, previewVersion: "pv1"),
+        ]
+        for req in v2Requests {
+            do {
+                _ = try await session.issueTaskCreateChecked(req)
+                XCTFail("v2 请求不得到达传输")
+            } catch is IssueTaskBlocked {
+                // 固定拒绝：零 Create。
+            }
+        }
+        XCTAssertEqual(transport.creates, 0, "设置了传输替身，v2 Create 仍零传输")
+    }
+}
+
+/// 只计数 Create 调用的假传输；未实现的方法走协议默认值或不被调用。
+@MainActor
+final class CreateCountingTransport: IssueTaskTransport {
+    var creates = 0
+
+    func issueTaskOptions() async throws -> IssueTaskOptions { throw IssueTaskBlocked(reason: "unused") }
+    func issueTaskList(sourceId: String, page: Int) async throws -> IssueTaskListPage { throw IssueTaskBlocked(reason: "unused") }
+    func issueTaskDetail(sourceId: String, number: Int) async throws -> IssueTaskDetail { throw IssueTaskBlocked(reason: "unused") }
+    func issueTaskPreview(_ request: IssueTaskRequest) async throws -> IssueTaskPreview { throw IssueTaskBlocked(reason: "unused") }
+    func issueTaskCreate(_ request: IssueTaskRequest) async throws -> IssueTaskCreated {
+        creates += 1
+        throw IssueTaskBlocked(reason: "unused")
+    }
 }
