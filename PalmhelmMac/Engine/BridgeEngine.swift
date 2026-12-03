@@ -461,7 +461,7 @@ final class BridgeEngine {
         guard process == nil, let bin = settings.resolvedBinary else { return }
         let dir = settings.dataDir
         guard let record = EngineChildRecord.load(dataDir: dir) else { return }
-        let snap = processProbe.snapshot(pid: record.pid)
+        let snap = processProbe.snapshot(for: record.processIdentity)
         guard let snap else {
             EngineChildRecord.remove(dataDir: dir, ownedBy: nil, probe: processProbe) // 记录的进程已经不在：清掉陈旧记录
             return
@@ -476,9 +476,10 @@ final class BridgeEngine {
         activeDataDir = dir
         isBackground = true
         status = .running
-        if decision == .replace {
+        // 即使两版内置 Bridge 内容相同，更新器移走的旧包也应在本次启动时完成交接。
+        if decision == .replace || processProbe.snapshot(pid: record.pid) != snap {
             // 旧版本：与重启共用同一个事务入口（停 → 等待 → 起新）：期间退出会等它完成（backgroundRestartInFlight）；不经过「随 App 启动」门禁
-            append("[palmhelm] 后台运行的 Bridge 与当前 App 内置版本不同，先停止再按新版本启动")
+            append("[palmhelm] 后台运行的 Bridge 已被更新，先停止再从当前 App 启动")
             await restart()
             appEvents.mark(.takeover, .ok)
             return

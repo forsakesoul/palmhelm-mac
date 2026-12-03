@@ -839,11 +839,77 @@ struct AcceptQuit: QuitConfirming {
     func confirm(keepsAfterQuit: Bool, mode: ConnectionMode) -> QuitAnswer { QuitAnswer(quit: true, suppress: false) }
 }
 
-/// 系统进程表的只读探测：只读取测试宿主自己和一个不存在的 pid，不启动、不发信号。
+/// 系统进程探测仅使用测试宿主与本测试创建的临时子进程。
 final class SystemProcessProbeTests: XCTestCase {
     private func realPathOf(_ path: String) -> String {
         var buf = [CChar](repeating: 0, count: Int(PATH_MAX))
         return realpath(path, &buf) != nil ? String(cString: buf) : path
+    }
+
+    @MainActor
+    func testBootReplacesBridgeAfterOldAppIsMovedOrRemoved() async throws {
+        for removeOld in [false, true] {
+            let rig = try TakeoverRig()
+            let fm = FileManager.default
+            let bundle = rig.root + "/Palmhelm.app"
+            let resources = bundle + "/Contents/Resources"
+            let binary = resources + "/palmhelm-bridge"
+            rig.settings.binaryPath = binary
+            try fm.createDirectory(atPath: resources, withIntermediateDirectories: true)
+            try fm.copyItem(atPath: "/bin/cat", toPath: binary)
+            // 系统工具被复制出密封系统卷后，测试副本需要自己的签名。
+            let signer = Process()
+            signer.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+            signer.arguments = ["--force", "--sign", "-", binary]
+            try signer.run()
+            signer.waitUntilExit()
+            XCTAssertEqual(signer.terminationStatus, 0)
+            let old = Process()
+            old.executableURL = URL(fileURLWithPath: binary)
+            let input = Pipe(), output = Pipe()
+            old.standardInput = input
+            old.standardOutput = output
+            try old.run()
+            defer {
+                if old.isRunning { old.terminate() }
+                old.waitUntilExit()
+            }
+            let ready = Data([1])
+            try input.fileHandleForWriting.write(contentsOf: ready)
+            XCTAssertEqual(try output.fileHandleForReading.read(upToCount: 1), ready)
+            let probe = SystemProcessProbe()
+            let initial = try XCTUnwrap(probe.snapshot(pid: old.processIdentifier))
+            try rig.seedRunningBridge(pid: initial.pid, startMicros: initial.startMicros, executable: binary, digest: BinaryDigest.of(binary))
+            let displaced = rig.root + "/Previous.app"
+            try fm.moveItem(atPath: bundle, toPath: displaced)
+            if removeOld { try fm.removeItem(atPath: displaced) }
+            try fm.createDirectory(atPath: resources, withIntermediateDirectories: true)
+            if removeOld {
+                try Data("v2".utf8).write(to: URL(fileURLWithPath: binary))
+            } else {
+                try fm.copyItem(atPath: displaced + "/Contents/Resources/palmhelm-bridge", toPath: binary)
+            }
+            let foreign = BridgeProcessSnapshot(pid: initial.pid, startMicros: initial.startMicros,
+                                                executable: rig.root + "/Other.app/Contents/Resources/palmhelm-bridge")
+            XCTAssertNotEqual(probe.snapshot(for: foreign), foreign)
+            let reused = BridgeProcessSnapshot(pid: initial.pid, startMicros: initial.startMicros + 1, executable: initial.executable)
+            XCTAssertNotEqual(probe.snapshot(for: reused), reused)
+
+            rig.settings.autoStart = false
+            rig.engine.processProbe = probe
+            rig.engine.sendSignal = { pid, sig in
+                XCTAssertEqual(pid, initial.pid)
+                XCTAssertEqual(sig, SIGTERM)
+                if pid == old.processIdentifier {
+                    old.terminate()
+                    old.waitUntilExit()
+                }
+                return 0
+            }
+            await rig.engine.bootOnLaunch()
+            XCTAssertFalse(old.isRunning)
+            XCTAssertEqual(rig.launched.count, 1, "removed=\(removeOld) status=\(rig.engine.status) logs=\(rig.engine.logs)")
+        }
     }
 
     func testReadsOwnProcessAndRejectsMissingPid() throws {
