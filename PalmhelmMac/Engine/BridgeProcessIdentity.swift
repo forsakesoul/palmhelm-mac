@@ -6,23 +6,25 @@ import Foundation
 // 所以由 App 在启动后台子进程时记下身份（pid、进程启动时间、可执行路径、二进制内容摘要、数据目录、冻结的监听地址），下次打开时逐项核对；任一项不符就不接管、不杀进程。
 // 只有后台子进程（启动时没有 BRIDGE_PARENT_PID）才写记录：前台子进程靠父进程守护退出，不能被当作可独立存活的进程接管。
 
-/// 某个 pid 此刻的进程信息（来自系统，不读取进程环境）。
+/// 某个 pid 此刻的进程信息（来自系统）。
 struct BridgeProcessSnapshot: Equatable, Sendable {
     let pid: Int32
     /// p_starttime（秒 × 10⁶ + 微秒）：pid 被复用时必然不同。
     let startMicros: Int64
-    /// proc_pidpath：进程实际执行的文件路径（已解析符号链接）。
+    /// 进程可执行路径；核对旧记录时可用启动路径识别已被更新器移走的文件。
     let executable: String
 }
 
 protocol BridgeProcessProbing: Sendable {
     /// nil：进程不存在、已是僵尸，或读不到信息。
     func snapshot(pid: Int32) -> BridgeProcessSnapshot?
+    func snapshot(for recorded: BridgeProcessSnapshot) -> BridgeProcessSnapshot?
     /// pid 此刻所在的进程组；查询失败为 nil。不参与身份相等判断（Bridge 早期建组不改变身份）。
     func processGroup(pid: Int32) -> Int32?
 }
 
 extension BridgeProcessProbing {
+    func snapshot(for recorded: BridgeProcessSnapshot) -> BridgeProcessSnapshot? { snapshot(pid: recorded.pid) }
     func processGroup(pid: Int32) -> Int32? { nil }
 }
 
@@ -34,16 +36,47 @@ struct SystemProcessProbe: BridgeProcessProbing {
     }
 
     func snapshot(pid: Int32) -> BridgeProcessSnapshot? {
+        snapshot(pid: pid, recorded: nil)
+    }
+
+    func snapshot(for recorded: BridgeProcessSnapshot) -> BridgeProcessSnapshot? {
+        snapshot(pid: recorded.pid, recorded: recorded)
+    }
+
+    private func snapshot(pid: Int32, recorded: BridgeProcessSnapshot?) -> BridgeProcessSnapshot? {
         guard pid > 1 else { return nil }
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, info.kp_proc.p_pid == pid, info.kp_proc.p_stat != SZOMB else { return nil }
         var buf = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return nil }
+        let pathSize = proc_pidpath(pid, &buf, UInt32(buf.count))
         let t = info.kp_proc.p_starttime
-        let path = String(decoding: buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-        return BridgeProcessSnapshot(pid: pid, startMicros: Int64(t.tv_sec) * 1_000_000 + Int64(t.tv_usec), executable: path)
+        let start = Int64(t.tv_sec) * 1_000_000 + Int64(t.tv_usec)
+        let path = pathSize > 0 ? String(decoding: buf.prefix(Int(pathSize)).map { UInt8(bitPattern: $0) }, as: UTF8.self) : nil
+        let bundleSuffix = ".app/Contents/Resources/palmhelm-bridge"
+        if let recorded, recorded.startMicros == start, recorded.executable != path,
+           recorded.executable.hasSuffix(bundleSuffix), path?.hasSuffix(bundleSuffix) != false,
+           let launched = Self.launchExecutable(pid: pid), canonicalPath(launched) == recorded.executable {
+            // Sparkle 移走或删除旧包后，vnode 路径会变化或消失；exec 时的绝对路径仍标识原来的启动文件。
+            return recorded
+        }
+        return path.map { BridgeProcessSnapshot(pid: pid, startMicros: start, executable: $0) }
+    }
+
+    private static func launchExecutable(pid: Int32) -> String? {
+        var limit: Int32 = 0
+        var size = MemoryLayout.size(ofValue: limit)
+        guard sysctlbyname("kern.argmax", &limit, &size, nil, 0) == 0, limit > 0 else { return nil }
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var bytes = [UInt8](repeating: 0, count: Int(limit))
+        size = bytes.count
+        // KERN_PROCARGS2 的首字段是 argc，随后是 exec 路径。仅读取路径，不解析 argv 或环境。
+        guard sysctl(&mib, 3, &bytes, &size, nil, 0) == 0, size > MemoryLayout<CInt>.size else { return nil }
+        let fields = bytes[MemoryLayout<CInt>.size..<size]
+        guard let end = fields.firstIndex(of: 0), let path = String(bytes: fields[..<end], encoding: .utf8),
+              path.hasPrefix("/") else { return nil }
+        return path
     }
 }
 
@@ -201,10 +234,14 @@ struct EngineChildRecord: Codable, Equatable {
         try PrivateFile.writeAtomically(try JSONEncoder().encode(self), to: Self.url(dataDir: dataDir).path)
     }
 
+    var processIdentity: BridgeProcessSnapshot {
+        BridgeProcessSnapshot(pid: pid, startMicros: startMicros, executable: executable)
+    }
+
     /// 记录所指的进程是否仍是同一个进程：pid 存活且启动时间相符。pid 被无关进程复用时启动时间不同，视为陈旧。
     /// 这是存活判定的唯一入口（清理与发布都用它），不比较 App 当前的可执行路径、数据目录或摘要。
     func isSameLiveProcess(_ probe: BridgeProcessProbing) -> Bool {
-        guard let s = probe.snapshot(pid: pid) else { return false }
+        guard let s = probe.snapshot(for: processIdentity) else { return false }
         return s.startMicros == startMicros
     }
 
@@ -277,14 +314,14 @@ enum ManagedProcessGroup {
     static func flagged(_ env: [String: String]) -> Bool { env[envKey] == "1" }
 
     static func forceKill(snapshot: BridgeProcessSnapshot, flagged: Bool, probe: BridgeProcessProbing, signal: ProcessSignal) -> ChildKillOutcome {
-        guard probe.snapshot(pid: snapshot.pid) == snapshot else { return .notRunning }
+        guard probe.snapshot(for: snapshot) == snapshot else { return .notRunning }
         let group = flagged && snapshot.pid > 1 && probe.processGroup(pid: snapshot.pid) == snapshot.pid
         let rc = signal(group ? -snapshot.pid : snapshot.pid, SIGKILL)
         switch rc {
         case 0: return group ? .groupSignaled : .rootSignaled(flagged ? "group_unconfirmed" : "unflagged")
         case ESRCH:
             // ESRCH 后复核一次身份（不重试信号）：根进程仍在 = 信号没送达，按失败报告；已不在 / 身份变了才是 notRunning。
-            return probe.snapshot(pid: snapshot.pid) == snapshot ? .failed(errno: ESRCH, group: group) : .notRunning
+            return probe.snapshot(for: snapshot) == snapshot ? .failed(errno: ESRCH, group: group) : .notRunning
         default: return .failed(errno: rc, group: group)
         }
     }
@@ -309,7 +346,7 @@ final class AdoptedChild: EngineChild {
     }
 
     var pid: Int32? { snapshot.pid }
-    var isRunning: Bool { probe.snapshot(pid: snapshot.pid) == snapshot }
+    var isRunning: Bool { probe.snapshot(for: snapshot) == snapshot }
     func terminate() { if isRunning { _ = signal(snapshot.pid, SIGTERM) } }
     func kill() { lastKillOutcome = ManagedProcessGroup.forceKill(snapshot: snapshot, flagged: managedGroup, probe: probe, signal: signal) }
 }
