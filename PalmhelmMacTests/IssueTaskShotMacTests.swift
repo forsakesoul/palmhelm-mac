@@ -51,7 +51,9 @@ final class IssueTaskShotMacTests: XCTestCase {
         let session = MacSession()
         for dark in [false, true] {
             let suffix = dark ? "dark" : "light"
-            let view = IssueTaskSheet(initialOptions: options, initialDraft: draft, onAccepted: { _ in }).environment(session)
+            let settings = EngineSettings(defaults: UserDefaults(suiteName: "palmhelm.shot.\(UUID().uuidString)")!)
+            let view = IssueTaskSheet(initialOptions: options, initialDraft: draft, onViewTask: { _ in })
+                .environment(session).environment(BridgeEngine(settings: settings)).environment(settings)
             let png = try XCTUnwrap(render(view, dark: dark, size: NSSize(width: 560, height: 760)))
             try png.write(to: dir.appendingPathComponent("mac-issue-task-sheet-\(suffix).png"))
         }

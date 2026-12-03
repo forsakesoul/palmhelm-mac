@@ -10,7 +10,14 @@ import PalmhelmKit
 final class MacSession {
     enum Link: Equatable { case notPaired, connecting, connected, offline(LText) }
 
-    var link: Link = .notPaired
+    /// 控制权限被撤销的次数（A1 #1/#2）：只计 可控 → 不可控 的转变；票据比较它，用来识别 A→B→A。
+    private(set) var controlRevocations = 0
+    @ObservationIgnored private var controlBefore = true
+
+    var link: Link = .notPaired {
+        willSet { controlBefore = canControl }
+        didSet { if controlBefore && !canControl { controlRevocations += 1 } }
+    }
     var endpoint: BridgeEndpoint? = KeychainStore.loadEndpoint()
     /// 这台 Mac 在 Bridge 上的设备名（O1-364 ④）：配对时上送，设置里可改；保存在偏好里，缺省 Mac。
     static let deviceNameKey = "palmhelm.mac.deviceName"
@@ -18,14 +25,24 @@ final class MacSession {
         get { preferences.string(forKey: Self.deviceNameKey) ?? "Mac" }
         set { preferences.set(newValue, forKey: Self.deviceNameKey) }
     }
-    var state: BridgeState?
+    var state: BridgeState? {
+        willSet { controlBefore = canControl }
+        didSet { if controlBefore && !canControl { controlRevocations += 1 } }
+    }
     /// 工作中目标的开始时刻（按目标 id）：只从本进程观测到 working 的那一刻起算，重启后从头计。
     var workingSince: [String: Date] = [:]
     var lastSync: Date?
     var history: [HistoryItem] = []
     var inflight: [String: String] = [:]
     var commands: [String: ApiCommand] = [:]
-    var device: DeviceInfo?
+    var device: DeviceInfo? {
+        willSet { controlBefore = canControl }
+        didSet { if controlBefore && !canControl { controlRevocations += 1 } }
+    }
+    /// GitHub 来源的失效计数（M3 §4）：只有本端写入成功后才递增；不轮询、不跨设备推送。
+    private(set) var issueSourcesRevision = 0
+
+    func noteIssueSourcesChanged() { issueSourcesRevision += 1 }
     /// 排队消息的操作：固定提示（按 eventKey）、已改为立即插入的消息、单飞。
     var commandNotes: [String: LText] = [:]
     private var commandBusy: Set<String> = []
@@ -297,7 +314,34 @@ final class MacSession {
         locateGen += 1 // 新的导航意图使在途的搜索定位失效（已落地的 pin / 回到最新规则不受影响：这里不清 located）
         pendingNav = nil
         navNotice = nil
+        issueTaskReveal = nil
+        issueTaskRevealNote = nil
         return navSerial
+    }
+
+    /// 派发受理后的「查看任务」意图（M2 §5）：同一连接、同一导航序号内有效；只定位到该 eventKey 的唯一可见条目。
+    struct IssueTaskReveal: Equatable {
+        let epoch: Int
+        let serial: Int
+        let targetId: String
+        let eventKey: String
+    }
+    private(set) var issueTaskReveal: IssueTaskReveal?
+    /// 已处理（定位或降级）过的意图序号：同一意图只消费一次，避免重复滚动。
+    private(set) var issueTaskRevealDone: Int?
+    /// 降级时的说明（线程里显示；下一次导航清掉）。
+    private(set) var issueTaskRevealNote: LText?
+
+    func finishIssueTaskReveal(serial: Int, note: LText?) {
+        issueTaskRevealDone = serial
+        issueTaskRevealNote = note
+    }
+
+    func openIssueTask(_ receipt: IssueTaskSheet.AcceptedReceipt) {
+        guard receipt.epoch == connectionEpoch, !receipt.eventKey.isEmpty else { return }
+        openThread(receipt.targetId)
+        guard pendingNav?.destination == .thread(receipt.targetId) else { return }
+        issueTaskReveal = IssueTaskReveal(epoch: receipt.epoch, serial: navSerial, targetId: receipt.targetId, eventKey: receipt.eventKey)
     }
 
     func consumeNav() -> NavRequest? {
@@ -448,6 +492,12 @@ final class MacSession {
     var issueAcceptedTarget: String?
     /// 派发的传输替身（测试用）：设置后派发不触网。
     var issueTaskTransportOverride: (() -> IssueTaskTransport)?
+    /// 领取核对与释放的单飞（M6 D2）：挂在会话上，两个窗口共用。
+    let claimFlight = IssueClaimFlight()
+    /// 待核对槽的写入单飞（A1 #4）：挂在会话上，首次提交、重投、放弃与清除 lost 跨 sheet 共用。
+    let issuePendingWriteFlight = IssuePendingWriteFlight()
+    /// 待核对槽的存储（M5 R1/L3）：生产为应用私有目录；目录不可用时 fail closed（只读失败、写入拒绝，O1-105）。
+    @ObservationIgnored lazy var issuePendingSlots: IssuePendingSlots = IssuePendingSlots(backend: MacSession.makeIssuePendingBackend(bundleId: Bundle.main.bundleIdentifier))
     var usageLoading = false
     private var usageSeq = 0
     /// 目标在线快照只在会话连通时可信；断开后按未知展示。
@@ -2992,6 +3042,8 @@ final class MacSession {
             case .bridgeNotRunning: return String(localized: "Bridge 未运行")
             case .unauthorized: return String(localized: "Hook 密钥不匹配")
             case .invalidResponse: return String(localized: "响应无法解析")
+            case .invalidRequest: return String(localized: "请求参数不合法")
+            case .conflict: return String(localized: "状态已变化，请刷新后再试")
             case .http(let c): return String(localized: "钩子口返回 \(c)")
             }
         }

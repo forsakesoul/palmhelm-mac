@@ -4,6 +4,21 @@ import PalmhelmKit
 
 // 配对新设备（独立窗口，不用 sheet：SwiftUI sheet 挂在主窗口上时整个 App 无法退出）。
 // 本机 Hook 密钥签发 6 位码；按监听地址的可达性决定能否扫码；下方为已配对设备表（撤销）。
+/// 设备「管理 GitHub 来源」开关的能力矩阵（M3 §6）。旧 Bridge 缺字段或已撤销、或本机自身 → 隐藏。
+enum ManageSourcesToggle {
+    struct State: Equatable { let visible: Bool; let enabled: Bool; let isOn: Bool }
+
+    /// selfDeviceId：本机自配对的设备 ID；不对它显示开关。
+    static func state(_ d: HookClient.Device, selfDeviceId: String?) -> State {
+        guard let on = d.manageGitHubSources, !d.revoked, d.id != selfDeviceId else {
+            return State(visible: false, enabled: false, isOn: false)
+        }
+        if on { return State(visible: true, enabled: true, isOn: true) }   // 已授予：暂停也能撤销
+        let grantable = d.permission == DevicePermission.control.rawValue && !d.paused   // 只读或暂停不能授予
+        return State(visible: true, enabled: grantable, isOn: false)
+    }
+}
+
 /// 配对二维码与复制链接的纯函数：显示与复制共用同一个生成入口，判定时间由调用方传入。
 enum PairingQR {
     /// 手机能不能用这个端点：回环只有本机能连，不给二维码。
@@ -80,7 +95,7 @@ struct PairingWindow: View {
     }
     private var short: String? { (engine.portFile?.tls?.spkiSha256).flatMap { SPKI.shortFingerprint(spkiSha256: $0) } }
     /// 设备表的定宽列（设备列吃剩余宽度）：总宽必须放得进窗口，否则整行居中溢出、左边被裁。
-    private enum Col { static let status: CGFloat = 56, paired: CGFloat = 150, seen: CGFloat = 84, permission: CGFloat = 110, action: CGFloat = 64 }
+    private enum Col { static let status: CGFloat = 56, paired: CGFloat = 150, seen: CGFloat = 84, permission: CGFloat = 110, manage: CGFloat = 120, action: CGFloat = 64 }
 
     var body: some View {
         Group {
@@ -157,15 +172,16 @@ struct PairingWindow: View {
                         Text("配对时间").frame(width: Col.paired, alignment: .leading)
                         Text("最后在线").frame(width: Col.seen, alignment: .leading)
                         Text("权限").frame(width: Col.permission, alignment: .leading)
+                        Text("GitHub 来源").frame(width: Col.manage, alignment: .leading)
                         Color.clear.frame(width: Col.action, height: 1)
                     }
                         .font(.caption).foregroundStyle(.secondary).padding(.vertical, 6)
-                    Divider().gridCellColumns(6)
+                    Divider().gridCellColumns(7)
                     if let devicesError {
-                        HStack { Text(devicesError.text).font(.caption).foregroundStyle(PalmhelmTheme.bad); Button("重试") { Task { await load() } }.controlSize(.small) }.padding(.vertical, 14).gridCellColumns(6)
+                        HStack { Text(devicesError.text).font(.caption).foregroundStyle(PalmhelmTheme.bad); Button("重试") { Task { await load() } }.controlSize(.small) }.padding(.vertical, 14).gridCellColumns(7)
                     } else if devices.isEmpty {
-                        if hook != nil, !devicesLoaded { SkeletonRows(count: 2, label: String(localized: "正在读取已配对设备")).padding(.vertical, 10).gridCellColumns(6) }
-                        else { Text(hook == nil ? String(localized: "Bridge 未运行") : String(localized: "还没有配对的设备")).font(.caption).foregroundStyle(.secondary).padding(.vertical, 14).gridCellColumns(6) }
+                        if hook != nil, !devicesLoaded { SkeletonRows(count: 2, label: String(localized: "正在读取已配对设备")).padding(.vertical, 10).gridCellColumns(7) }
+                        else { Text(hook == nil ? String(localized: "Bridge 未运行") : String(localized: "还没有配对的设备")).font(.caption).foregroundStyle(.secondary).padding(.vertical, 14).gridCellColumns(7) }
                     }
                     ForEach(devices) { d in
                         GridRow {
@@ -188,6 +204,16 @@ struct PairingWindow: View {
                             } else {
                                 Color.clear.frame(width: Col.permission, height: 1)
                             }
+                            let manage = ManageSourcesToggle.state(d, selfDeviceId: session.device?.id)
+                            if manage.visible {
+                                Toggle("管理 GitHub 来源", isOn: Binding(get: { manage.isOn }, set: { v in Task { await setManage(d, v) } }))
+                                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                                    .disabled(!manage.enabled)
+                                    .help("允许这台设备添加或移除 GitHub 来源仓库。只能给可控、未暂停的设备打开；已暂停的设备可以关闭。")
+                                    .frame(width: Col.manage, alignment: .leading)
+                            } else {
+                                Color.clear.frame(width: Col.manage, height: 1)
+                            }
                             Group {
                                 if removing.contains(d.id) { Text("移除中…").font(.caption).foregroundStyle(.secondary) }
                                 else if !d.revoked { Button("移除") { Task { await remove(d) } }.tint(PalmhelmTheme.bad).controlSize(.small) }
@@ -197,7 +223,7 @@ struct PairingWindow: View {
                         }
                         .font(.callout)
                         .padding(.vertical, 6)
-                        Divider().gridCellColumns(6)
+                        Divider().gridCellColumns(7)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -260,6 +286,14 @@ struct PairingWindow: View {
         await load()
     }
 
+    /// 「管理 GitHub 来源」开关（M3 §6）：以回包与重读为准，不做乐观更新。
+    private func setManage(_ d: HookClient.Device, _ on: Bool) async {
+        guard let hook, ManageSourcesToggle.state(d, selfDeviceId: session.device?.id).enabled else { return }
+        do { try await hook.setManageGitHubSources(deviceId: d.id, enabled: on) }
+        catch { devicesError = LText(String(localized: "修改「\(d.name)」的来源管理权限失败：\(describe(error))")); await load(); return }
+        await load()
+    }
+
     private func remove(_ d: HookClient.Device) async {
         guard let hook, !removing.contains(d.id) else { return }
         removing.insert(d.id); defer { removing.remove(d.id) }
@@ -273,6 +307,8 @@ struct PairingWindow: View {
             case .bridgeNotRunning: return String(localized: "Bridge 未运行")
             case .unauthorized: return String(localized: "Hook 密钥不匹配")
             case .invalidResponse: return String(localized: "响应无法解析")
+            case .invalidRequest: return String(localized: "请求参数不合法")
+            case .conflict: return String(localized: "状态已变化，请刷新后再试")
             case .http(let c): return String(localized: "钩子口返回 \(c)")
             }
         }
