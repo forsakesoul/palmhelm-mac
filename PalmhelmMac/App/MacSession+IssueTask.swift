@@ -56,8 +56,8 @@ extension MacSession {
         return FileIssuePendingSlotBackend(root: root)
     }
 
-    /// v2 派发的发布开关（M5 裁决 4）：M5 与 I5 都合入并由 Owner 打开之前保持 false。
-    static let v2CreateEnabled = false
+    /// v2 派发的发布开关（2026-12-02 决定打开，与 iPhone 同步）。
+    static let v2CreateEnabled = true
 
     /// 请求格式门禁：v1 始终允许；带任一 v2 字段的请求只在开关打开时允许。
     static func allowsCreateFormat(_ request: IssueTaskRequest) -> Bool {

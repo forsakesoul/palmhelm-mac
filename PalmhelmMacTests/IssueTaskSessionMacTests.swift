@@ -179,8 +179,8 @@ final class IssueTaskSessionMacTests: XCTestCase {
         XCTAssertEqual(calls.value.count, 1, "写入失败零 POST")
     }
 
-    // O1-106：v2 请求在开关关闭时在预留之前被拒：不写记录、不发请求。
-    func testV2RequestRefusedBeforeReserve() async throws {
+    // 发布开关打开：v2 请求通过请求层门禁，恰好一次到达 Create。
+    func testV2RequestAllowedWhenGateOpen() async throws {
         let backend = MemoryIssuePendingSlotBackend()
         let slots = IssuePendingSlots(backend: backend)
         let calls = AcceptanceBox(0)
@@ -192,9 +192,8 @@ final class IssueTaskSessionMacTests: XCTestCase {
         let v2 = IssueTaskRequest(targetId: "t1", destinationVersion: "dv", source: .manual(title: "T", description: "D", referenceUrl: nil),
                                   instructions: "x", ackClosed: false, clientMsgId: "00000000-0000-4000-8000-0000000000f2", textDigest: "digest", templateVersion: 1)
         let outcome = await c.submit(v2, summary: "s", targetId: "t1", startedEpoch: 1, alive: { true }, stillCurrent: { true })
-        XCTAssertEqual(outcome, .blocked(IssueTaskDispatchCopy.v2CreateDisabled))
-        XCTAssertEqual(calls.value, 0)
-        XCTAssertEqual(slots.state(for: IssuePendingSlotKey(bridgeScope: "bridge-a", deviceId: "dev-1")), .empty, "没有预留记录")
+        XCTAssertNotEqual(outcome, .blocked(IssueTaskDispatchCopy.v2CreateDisabled))
+        XCTAssertEqual(calls.value, 1, "v2 请求恰好一次到达 Create")
     }
 
     // O1-106：lost 与 unreadable 保留完整状态；lost 只能在确认后清除。

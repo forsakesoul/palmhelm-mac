@@ -2,6 +2,20 @@ import AppKit
 import PalmhelmKit
 import SwiftUI
 
+/// 领取回执归属到一次详情读取的连接、Issue 与来源代次；同一 Issue 刷新详情后仍保留。
+struct ClaimReceiptNote: Equatable {
+    let epoch: Int
+    let key: IssueTaskBrowseController.IssueKey
+    let sourcesRevision: Int
+    let text: String
+}
+
+/// 再派沿用原目标的一次性首选；离开再派打开的详情即失效。
+struct RedispatchPreference: Equatable {
+    let key: IssueTaskBrowseController.IssueKey
+    let targetId: String
+}
+
 // #21 S2（Mac）：派发 Issue / 需求。规则与文案来自 Kit（IssueTaskRules / IssueTaskDraft / IssueTaskFlow）；
 // 正文只由服务端生成，这里展示预览返回的 text。结果只在发起时的连接上生效；受理后回显并定位到实际受理的线程。
 struct IssueTaskSheet: View {
@@ -52,7 +66,8 @@ struct IssueTaskSheet: View {
     @State private var localClaimReady = false
     /// 释放的票据在打开确认框时冻结（D1）。
     @State private var releaseFrozen: IssueClaimTicket?
-    @State private var claimNotice: String?
+    @State private var claimNotice: ClaimReceiptNote?
+    @State private var redispatchPreference: RedispatchPreference?
     /// 清除 lost 记录的二次确认（M5 R1）。
     @State private var clearLostFrozen: (key: IssuePendingSlotKey, fingerprint: String, epoch: Int)?
     @State private var restoreAnchor: IssueTaskBrowseController.IssueKey?
@@ -165,6 +180,9 @@ struct IssueTaskSheet: View {
                         if !session.canControl {
                             Text("此设备只有查看权限，不能派发任务；仍可查看来源与已受理的任务。").foregroundStyle(.secondary)
                         }
+                        if session.canControl && (pending != nil || submitCoordinator.slotState == .unreadable || submitCoordinator.slotState == .lost) {
+                            slotRecoverySection
+                        }
                         if unsupported {
                             Text("这台 Bridge 还不支持从 Palmhelm 派发任务，请先升级 Bridge。")
                         } else if let options {
@@ -260,7 +278,11 @@ struct IssueTaskSheet: View {
         .onChange(of: resourceLanguage) { _, _ in syncLanguage() } // 界面语言变化：作废预览（有未知提交时保持原请求原语言）
         // 已确认来源变化：重新读取该仓库的候选（旧快照与旧票据立即失效）。
         .onChange(of: draft.sourceId) { _, _ in Task { await loadTargetOptions() } }
-        .onChange(of: draft.source) { _, _ in Task { await loadTargetOptions() } }
+        .onChange(of: draft.source) { _, source in
+            // 再派会把来源从手工改为 GitHub 并设首选；只有切到手工才作废首选。
+            if source != .github { redispatchPreference = nil }
+            Task { await loadTargetOptions() }
+        }
         // 来源清单在别处变化（设置页添加或移除）：重读选项，并按原定位重新解析（M3 §4）。
         .onChange(of: session.issueSourcesRevision) { _, _ in sourceListDidChange() }
         // M4 §3：连接换了即硬清理预览与候选；旧连接的迟到回包由票据与 epoch 丢弃。
@@ -310,6 +332,7 @@ struct IssueTaskSheet: View {
                                             claim: currentClaim(snapshot))
         return group(String(localized: "执行会话"), footer: String(localized: "任务交给选中的现有会话执行，不会新建会话。"), stage: .target) {
             if unverifiable { Text(IssueTaskClaimCopy.holderUnverifiable).font(.caption).foregroundStyle(PalmhelmTheme.warn) }
+            if let notice, self.pending == nil { Text(notice.text).foregroundStyle(.red) }
             if !pending, !snapshot.github.available, let fault = IssueTaskReadFault(githubReason: snapshot.github.reason) {
                 let n = IssueTaskCopy.notice(fault, surface: .mac, canManageSources: snapshot.github.canManageSources == true)
                 Text(n.title).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.warn)
@@ -421,6 +444,7 @@ struct IssueTaskSheet: View {
                                                                     queriedSources: o.sources.map(\.sourceId))
             guard allowed else {
                 invalidatePreview()
+                redispatchPreference = nil
                 draft.targetId = nil
                 draft.destinationVersion = nil
                 step = .source
@@ -429,6 +453,7 @@ struct IssueTaskSheet: View {
             }
             targetOptions = o
             reconcileTargetChoice(o)
+            applyRedispatchPreference(o)
         case let .failure(error):
             targetFault = IssueTaskReadFault.classify(error)
         }
@@ -470,6 +495,21 @@ struct IssueTaskSheet: View {
             guard step == .target, let id = lockedTargetId else { return }
             enterReviewFromLock(o, id: id, version: version)
         }
+    }
+
+    /// 首选只服务这次再派的草稿：不可用时提示并交给用户改选，不替换为别的会话。
+    private func applyRedispatchPreference(_ o: IssueTaskOptions) {
+        guard let p = redispatchPreference, draft.sourceId == p.key.sourceId, draft.issue?.number == p.key.number,
+              draft.targetId == nil else { return }
+        redispatchPreference = nil
+        guard !claimUnverifiable(o) else { return }
+        let groups = IssueTaskTargets.group(o, requestedSourceId: draft.sourceId, claim: currentClaim(o))
+        guard let row = (groups.recommended + groups.others).first(where: { $0.id == p.targetId }),
+              row.blockedReason == nil, row.target.usable, row.target.destinationVersion != nil else {
+            notice = LText(String(localized: "所选会话已不可用，请重新选择。"))
+            return
+        }
+        chooseTarget(row)
     }
 
     /// 锁定入口一次性进入确认：先查领取，被其他会话领取则只提示、停在目标步骤。
@@ -525,6 +565,7 @@ struct IssueTaskSheet: View {
     private func chooseDifferentTarget() {
         guard alive, session.canControl, !busy, pending == nil else { return }
         lockedTargetId = nil
+        redispatchPreference = nil
         invalidatePreview()
         draft.targetId = nil
         draft.destinationVersion = nil
@@ -611,6 +652,11 @@ struct IssueTaskSheet: View {
         receipt = nil          // F1：已受理卡不得在关闭历史后再次显示。
         invalidatePreview()    // L1：换草稿前作废预览。
         draft = seed           // F2：以新草稿为起点，不沿用旧的补充、确认、目标或评论。
+        lockedTargetId = nil   // 旧线程锁不得覆盖再派的首选。
+        lockAutoUsed = false
+        // 再派沿用原目标：候选可用时才选中，不借用线程锁。
+        redispatchPreference = IssueTaskHistoryActions.redispatchDraft(item, options: o)?.targetId
+            .map { RedispatchPreference(key: IssueTaskBrowseController.IssueKey(sourceId: sid, number: number), targetId: $0) }
         syncLanguage()
         step = .source
         openIssue(IssueTaskBrowseController.IssueKey(sourceId: sid, number: number))
@@ -716,6 +762,7 @@ struct IssueTaskSheet: View {
     /// 回到来源步骤：保留已选目标版本以便核对，但清预览（不计为过期）。
     private func backToSource() {
         guard alive, !busy, pending == nil else { return }
+        redispatchPreference = nil
         sourceGate.previewGate.invalidate()
         draft.setPreview(nil)
         step = .source
@@ -787,6 +834,7 @@ struct IssueTaskSheet: View {
                 get: { browser.browseSourceId ?? "" },
                 set: { id in
                     let next: String? = id.isEmpty ? nil : id
+                    redispatchPreference = nil
                     Task { await browser.setSource(next) }
                 })) {
                 Text("选择仓库").tag("")
@@ -796,7 +844,10 @@ struct IssueTaskSheet: View {
             if o.github.readV2 {
                 Picker(String(localized: "状态"), selection: SwiftUI.Binding(
                     get: { browser.browseState },
-                    set: { state in Task { await browser.setState(state) } })) {
+                    set: { state in
+                        redispatchPreference = nil
+                        Task { await browser.setState(state) }
+                    })) {
                     Text(IssueTaskCopy.openState).tag(IssueTaskIssueState.open)
                     Text(IssueTaskCopy.closedState).tag(IssueTaskIssueState.closed)
                 }
@@ -1014,7 +1065,6 @@ struct IssueTaskSheet: View {
                 }
             } message: { Text(IssueTaskClaimCopy.releaseConfirmBody) }
         }
-        if let claimNotice { Text(claimNotice).font(.caption).foregroundStyle(.secondary) }
     }
 
     /// 路径判定（D5）：按钮可见性与动作共用此一处；localHookVerified 来自来源控制器的同一判定（本机 Hook 已接入）。
@@ -1072,14 +1122,20 @@ struct IssueTaskSheet: View {
                 invalidatePreview()
             }
             let startEpoch = session.connectionEpoch
+            let revision0 = session.issueSourcesRevision
+            let navigation0 = userNavigationRevision
+            let ticket0 = openTicket
             guard let result = await IssueClaimExecution.run(kind, frozen: frozen, flight: claimFlight,
                                                              live: { liveClaim(kind, identity) },
                                                              hook: { localClaimHook() },
                                                              transport: { session.issueTaskTransport() }) else { return }
-            // 只在仍是同一详情、同一连接时呈现；过期结果不应用到新卡。
-            guard alive, session.connectionEpoch == startEpoch, browser.detailIdentity == identity else { return }
+            // 用户已切到别的详情（导航序号变化）时，晚到结果不呈现也不打开，避免抢掉新详情。
+            guard alive, session.connectionEpoch == startEpoch, browser.detailIdentity == identity,
+                  userNavigationRevision == navigation0, session.issueSourcesRevision == revision0,
+                  openTicket == ticket0 else { return }
             let outcome = IssueTaskFlow.claimOutcome(result)
-            claimNotice = IssueTaskClaimCopy.outcome(outcome)
+            claimNotice = ClaimReceiptNote(epoch: startEpoch, key: identity.key, sourcesRevision: revision0,
+                                           text: IssueTaskClaimCopy.outcome(outcome))
             // D4：是否刷新详情由 Kit 决定；刷新只是 GET。
             if IssueTaskFlow.claimRefreshesDetail(outcome) { openIssue(identity.key) }
         }
@@ -1141,6 +1197,9 @@ struct IssueTaskSheet: View {
                 Text(labels.map(\.name).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
             }
             claimCard(d, o, identity)
+            if let n = claimNotice, n.epoch == session.connectionEpoch, n.key == identity.key, n.sourcesRevision == session.issueSourcesRevision {
+                Text(n.text).font(.caption).foregroundStyle(.secondary)
+            }
             if o.github.readV2 {
                 Picker(String(localized: "内容"), selection: $commentsShown) {
                     Text(String(localized: "正文")).tag(false)
@@ -1332,6 +1391,7 @@ struct IssueTaskSheet: View {
     private func rebuildDraft() {
         invalidatePreview()
         guard pending == nil else { return }
+        redispatchPreference = nil
         var fresh = IssueTaskDraft()
         fresh.source = draft.source
         fresh.title = draft.title
@@ -1407,11 +1467,9 @@ struct IssueTaskSheet: View {
 
     // MARK: 预览与确认
 
-    private var previewSection: some View {
-        group(String(localized: "预览确认"), footer: nil, stage: .review) {
-            if let blocker = session.issueTaskBlocker() {
-                Text(blocker).foregroundStyle(.secondary).accessibilityLabel("暂不能派发：\(blocker)")
-            }
+    /// 待核对槽的恢复动作（不可读、绑定不符、待核对）：挂在根页，不随步骤移动；门禁与动作不变。
+    private var slotRecoverySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
             if submitCoordinator.slotState == .unreadable {
                 // 不可读：不能新建，也不能清除；只给固定说明（O1-106）。
                 Text(IssuePendingCopy.unreadable).font(.caption).foregroundStyle(PalmhelmTheme.warn)
@@ -1431,9 +1489,6 @@ struct IssueTaskSheet: View {
                             clearLostFrozen = nil
                         }
                     }
-            } else if submitCoordinator.slotState == .noIdentity {
-                // 没有已认证的 Bridge 或设备：不读不写任何槽（O1-117 L4）。
-                Text(IssuePendingCopy.noIdentity).font(.caption).foregroundStyle(.secondary)
             } else if let pending {
                 // 结果未知：只能原样重投核对；只有最近一次确定答复后才显示「放弃」（M5 R1/W3）。
                 // 不显示 summary（M5 R1）：只给 Kit 的固定说明。
@@ -1455,6 +1510,21 @@ struct IssueTaskSheet: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(session.issueTaskBlocker() != nil)
                 }
+            }
+            if step != .review, let notice { Text(notice.text).foregroundStyle(.red) }
+        }
+    }
+
+    private var previewSection: some View {
+        group(String(localized: "预览确认"), footer: nil, stage: .review) {
+            if let blocker = session.issueTaskBlocker() {
+                Text(blocker).foregroundStyle(.secondary).accessibilityLabel("暂不能派发：\(blocker)")
+            }
+            if submitCoordinator.slotState == .noIdentity {
+                // 没有已认证的 Bridge 或设备：不读不写任何槽（O1-117 L4）。
+                Text(IssuePendingCopy.noIdentity).font(.caption).foregroundStyle(.secondary)
+            } else if submitCoordinator.slotState == .unreadable || submitCoordinator.slotState == .lost || pending != nil {
+                // 待核对、不可读、绑定不符的恢复动作已在根页（slotRecoverySection）；这里不重复渲染。
             } else if let preview = draft.preview {
                 Text(preview.text).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel("待发送内容：\(preview.text)")
@@ -1731,6 +1801,7 @@ struct IssueTaskSheet: View {
     private func clearGitHubSelection() {
         invalidatePreview()
         invalidateTargetQuery()
+        redispatchPreference = nil
         draft.sourceId = nil
         draft.issue = nil
         draft.ackClosed = false
@@ -1765,12 +1836,15 @@ struct IssueTaskSheet: View {
             return
         }
         committedUnallowed = nil
+        redispatchPreference = nil
         openIssue(key)
     }
 
     /// 用户主动打开详情（点击或键盘）：推进导航序号，使旧的允许后重开失效。
     private func userOpenIssue(_ key: IssueTaskBrowseController.IssueKey) {
         userNavigationRevision += 1
+        redispatchPreference = nil
+        if claimNotice?.key != key { claimNotice = nil }
         openIssue(key)
     }
 
@@ -1815,6 +1889,7 @@ struct IssueTaskSheet: View {
         draft.sourceId = identity.key.sourceId
         draft.issue = item
         draft.ackClosed = false
+        if redispatchPreference?.key != identity.key { redispatchPreference = nil }
         // 已确认来源 → 目标步骤（候选由 sourceId 变化触发读取，锁定在候选到达后对账）。
         enterTargetStep()
     }
@@ -1825,6 +1900,8 @@ struct IssueTaskSheet: View {
         openTicket += 1
         browser.closeDetail()
         commentsShown = false
+        claimNotice = nil
+        redispatchPreference = nil
     }
 
     /// 允许读取（M3 §7）：只对输入里链接的仓库打开确认；不在派发 sheet 里直接移除（移除只在设置页）。
@@ -2029,16 +2106,24 @@ struct IssueTaskSheet: View {
 
     /// 失败后的恢复（R4）：需要更新的版本先重新读取，用户仍须重新预览并显式确认。
     private func apply(recovery failure: IssueTaskFailure, started: IssueTaskScope) async {
-        guard case let .refused(_, recovery) = failure, let client = session.issueTaskClient() else { return }
+        guard case let .refused(code, recovery) = failure else { return }
         switch recovery {
         case .none, .repreview:
             return
         case .refreshDetail:
-            guard let issue = draft.issue, let sourceId = draft.sourceId else { return }
-            let result = await attempt { try await client.issueTaskDetail(sourceId: sourceId, number: issue.number) }
+            guard let transport = session.issueTaskTransport(), let issue = draft.issue, let sourceId = draft.sourceId else { return }
+            let revision = session.issueSourcesRevision
+            let result = await attempt { try await transport.issueTaskDetail(sourceId: sourceId, number: issue.number) }
+            // 回包后复核：仍是同一连接、同一来源代次、同一 Issue；否则结果只留给已过期的上下文。
+            guard alive, session.canControl, session.issueSourcesRevision == revision,
+                  draft.sourceId == sourceId, draft.issue?.number == issue.number else { return }
             if case let .value(d) = IssueTaskFlow.resolve(result, started: started, current: scope()) {
+                draft.ackClosed = false
                 draft.issue = d
-                notice = LText(String(localized: "Issue 已更新，请确认新内容后重新预览。"))
+                // 调用方已写好的拒绝原因（如持有者标签）不被覆盖；只有来源变化才说明 Issue 已更新。
+                if code == "source_changed" {
+                    notice = LText(String(localized: "Issue 已更新，请确认新内容后重新预览。"))
+                }
             }
         case .refreshOptions:
             // M4 R5：经 requestOptions 走 loader 排空与 sourceGate 登记代次，与其它选项入口同一路；不比较草稿版本。

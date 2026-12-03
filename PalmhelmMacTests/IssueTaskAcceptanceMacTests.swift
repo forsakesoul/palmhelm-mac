@@ -308,7 +308,7 @@ final class IssueTaskAcceptanceMacTests: XCTestCase {
         XCTAssertEqual(syncFailed, .noRequest)
         XCTAssertEqual(calls.value, 1, "目录同步失败：重投零 Create")
 
-        // 第 5 项：v2 关闭时，即使是已保存的 v2 记录，也在标记之前拒绝。
+        // 第 5 项：v2 开放时，已保存的 v2 记录重投进入 Create（门禁不再挡住）。
         backend.failSync = false
         let v2 = IssueTaskRequest(targetId: "t1", destinationVersion: "dv", source: .manual(title: "T", description: "D", referenceUrl: nil),
                                   instructions: "x", ackClosed: false, clientMsgId: "00000000-0000-4000-8000-0000000000c8", textDigest: "digest", templateVersion: 1)
@@ -316,11 +316,9 @@ final class IssueTaskAcceptanceMacTests: XCTestCase {
         let v2Env = IssuePendingEnvelope(record: kit, summary: "s", targetId: "t1")
         XCTAssertTrue(try slots.clear(expecting: IssuePendingExpectation(saved), for: key), "先清掉前面的记录")
         XCTAssertTrue(try slots.reserve(v2Env, for: key))
-        let before = slots.state(for: key)
         let v2Outcome = await c.replay(v2Env, startedEpoch: 1, alive: { true })
-        XCTAssertEqual(v2Outcome, .blocked(IssueTaskDispatchCopy.v2CreateDisabled))
-        XCTAssertEqual(slots.state(for: key), before, "v2 关闭时槽内容不变")
-        XCTAssertEqual(calls.value, 1, "零 Create")
+        XCTAssertNotEqual(v2Outcome, .blocked(IssueTaskDispatchCopy.v2CreateDisabled))
+        XCTAssertEqual(calls.value, 2, "v2 开放后重投恰好一次进入 Create")
     }
 }
 
