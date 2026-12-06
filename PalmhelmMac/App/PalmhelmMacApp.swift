@@ -43,6 +43,15 @@ struct PalmhelmMacApp: App {
         .windowResizability(.contentSize)
         .hostQuiet()
 
+        Window(String(localized: "远程 Mac 连接"), id: "remoteMacLink") {
+            RemoteMacLinkWindow()
+                .environment(delegate.engine)
+                .environment(delegate.settings)
+                .displayLanguage()
+        }
+        .windowResizability(.contentSize)
+        .hostQuiet()
+
         Window(String(localized: "配对新设备"), id: "pairing") {
             PairingWindow()
                 .environment(delegate.session)

@@ -59,6 +59,7 @@ struct PairingWindow: View {
     @Environment(BridgeEngine.self) private var engine
     @Environment(EngineSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
     @State private var code: HookClient.PairCode?
     @State private var issuing = false
     @State private var error: LText?
@@ -149,6 +150,8 @@ struct PairingWindow: View {
                                 Button("复制配对链接") { copyPairingLink() } // 点击时用当前时间重新核对
                                     .disabled(!copyEnabled)
                                     .help(copyEnabled ? "" : String(localized: "先在连接设置里开启 https 并选局域网或 Tailscale 地址"))
+                                Button("远程 Mac 连接") { openWindow(id: "remoteMacLink") }
+                                    .help(String(localized: "给另一台 Mac 一条经 Tailscale 的连接链接，不在同一网络也能用"))
                                 Button("关闭") { dismiss() }
                             }
                         }
@@ -271,18 +274,18 @@ struct PairingWindow: View {
         guard let hook, !issuing else { return }
         issuing = true; defer { issuing = false }
         let oldExpired = code.map { PairingCodeClock.expired($0, at: Date()) } ?? false
-        do { code = try await hook.issuePairCode(); error = nil } catch { self.error = LText(String(localized: "发码失败：\(describe(error))（旧码\(oldExpired ? String(localized: "已过期") : String(localized: "仍可用到期"))）")) }
+        do { code = try await hook.issuePairCode(); error = nil } catch { self.error = LText(String(localized: "发码失败：\(Self.describe(error))（旧码\(oldExpired ? String(localized: "已过期") : String(localized: "仍可用到期"))）")) }
     }
 
     private func load() async {
         guard let hook else { return }
         do { devices = try await hook.devices(all: showAll); devicesError = nil; devicesLoaded = true }
-        catch { devicesError = LText(String(localized: "设备列表读取失败：\(describe(error))")) }
+        catch { devicesError = LText(String(localized: "设备列表读取失败：\(Self.describe(error))")) }
     }
 
     private func setPermission(_ d: HookClient.Device, _ value: String) async {
         guard let hook, let p = DevicePermission(rawValue: value), p.rawValue != d.permission else { return }
-        do { try await hook.setPermission(deviceId: d.id, p) } catch { devicesError = LText(String(localized: "修改「\(d.name)」的权限失败：\(describe(error))")); return }
+        do { try await hook.setPermission(deviceId: d.id, p) } catch { devicesError = LText(String(localized: "修改「\(d.name)」的权限失败：\(Self.describe(error))")); return }
         await load()
     }
 
@@ -290,18 +293,18 @@ struct PairingWindow: View {
     private func setManage(_ d: HookClient.Device, _ on: Bool) async {
         guard let hook, ManageSourcesToggle.state(d, selfDeviceId: session.device?.id).enabled else { return }
         do { try await hook.setManageGitHubSources(deviceId: d.id, enabled: on) }
-        catch { devicesError = LText(String(localized: "修改「\(d.name)」的来源管理权限失败：\(describe(error))")); await load(); return }
+        catch { devicesError = LText(String(localized: "修改「\(d.name)」的来源管理权限失败：\(Self.describe(error))")); await load(); return }
         await load()
     }
 
     private func remove(_ d: HookClient.Device) async {
         guard let hook, !removing.contains(d.id) else { return }
         removing.insert(d.id); defer { removing.remove(d.id) }
-        do { try await hook.remove(deviceId: d.id) } catch { devicesError = LText(String(localized: "移除「\(d.name)」失败：\(describe(error))")) ; return }
+        do { try await hook.remove(deviceId: d.id) } catch { devicesError = LText(String(localized: "移除「\(d.name)」失败：\(Self.describe(error))")) ; return }
         await load()
     }
 
-    private func describe(_ e: Error) -> String {
+    static func describe(_ e: Error) -> String {
         if let h = e as? HookClient.HookError {
             switch h {
             case .bridgeNotRunning: return String(localized: "Bridge 未运行")

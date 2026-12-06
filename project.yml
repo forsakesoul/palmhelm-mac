@@ -70,6 +70,13 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLSchemes: [palmhelm]
             CFBundleURLName: com.forsakesoul.palmhelm.mac
+        # 远程模式经 Tailscale 连另一台 Mac：自签证书在 *.ts.net 上会被 ATS 拒绝（-9802），与 iPhone 同样只对 ts.net 放开。
+        # NSExceptionAllowsInsecureHTTPLoads 同时放宽该域的 HTTPS 证书要求；身份仍由 PinnedSessionDelegate 按 SPKI 固定，远程配对与连接只接受 https。
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            ts.net:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
         # Sparkle（#189）：默认后台检查并自动下载，退出时安装；公钥由 scripts/appcast-item.sh 自检。
         SUFeedURL: "$(PALMHELM_UPDATE_FEED_URL)"
         SUPublicEDKey: "3oozT5bFk9uMXL6VncIFUYY03bt1LV4uxxH6woQ9pCw="
