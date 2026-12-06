@@ -1981,6 +1981,8 @@ final class MacSession {
         /// 原发送的模式与排队期限（nil = 默认）：重试时原样沿用（#57）。
         var mode: SendMode? = nil
         var queueTTLSeconds: Int? = nil
+        /// 发送时是否启用默认排队期限（显式「一直等待」为 false）：重试时原样沿用，期限当场重新计算。
+        var autoQueueDeadline = true
         var restored = false
         /// send_now 结果不明（无 eventKey）：投影为中性「结果未知」，不写确定失败。
         var resultUnknown = false
@@ -2170,14 +2172,14 @@ final class MacSession {
     }
 
     @discardableResult
-    func send(_ text: String, draft: String = "", attachmentPaths: [String] = [], attachmentSources: [AttachmentSource] = [], mode: SendMode? = nil, queueTTLSeconds: Int? = nil) async -> Bool {
-        await sendDelivery(text, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, mode: mode, queueTTLSeconds: queueTTLSeconds).ok
+    func send(_ text: String, draft: String = "", attachmentPaths: [String] = [], attachmentSources: [AttachmentSource] = [], mode: SendMode? = nil, queueTTLSeconds: Int? = nil, autoQueueDeadline: Bool = true) async -> Bool {
+        await sendDelivery(text, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, mode: mode, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline).ok
     }
 
     /// 普通发送的完整结果（含本次记录的编号）：输入区据此判断本次是否已入账（#57）。
-    private func sendDelivery(_ text: String, draft: String, attachmentPaths: [String], attachmentSources: [AttachmentSource], mode: SendMode?, queueTTLSeconds: Int?, replacing: UUID? = nil) async -> Delivery {
+    private func sendDelivery(_ text: String, draft: String, attachmentPaths: [String], attachmentSources: [AttachmentSource], mode: SendMode?, queueTTLSeconds: Int?, autoQueueDeadline: Bool = true, replacing: UUID? = nil) async -> Delivery {
         // 旧 Bridge（没有 capabilities）：不发 mode，请求体与旧版一致；显式 send_now 不删，交给 deliver 本地拒绝（零请求、保稿）。
-        await deliver(text, wire: text, targetId: state?.binding?.targetId, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, mode: supportsSendTiming || mode == .sendNow ? mode : nil, queueTTLSeconds: queueTTLSeconds, replacing: replacing)
+        await deliver(text, wire: text, targetId: state?.binding?.targetId, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, mode: supportsSendTiming || mode == .sendNow ? mode : nil, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline, replacing: replacing)
     }
 
     /// 业务拒绝后可恢复的发送：HTTP 已受理（有 eventKey）、回执被标为 rejected（原始 error 为空）、未恢复过，且保存了草稿或附件。
@@ -2203,13 +2205,13 @@ final class MacSession {
 
     /// 直达：不改飞书绑定，消息经「派给 <agent>」送到该线程的 agent；本地回显归该线程，保存的仍是用户原文。
     @discardableResult
-    func sendDirect(_ text: String, agent: String, threadId: String, draft: String = "", attachmentPaths: [String] = [], attachmentSources: [AttachmentSource] = [], queueTTLSeconds: Int? = nil) async -> Bool {
-        await sendDirectDelivery(text, agent: agent, threadId: threadId, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, queueTTLSeconds: queueTTLSeconds).ok
+    func sendDirect(_ text: String, agent: String, threadId: String, draft: String = "", attachmentPaths: [String] = [], attachmentSources: [AttachmentSource] = [], queueTTLSeconds: Int? = nil, autoQueueDeadline: Bool = true) async -> Bool {
+        await sendDirectDelivery(text, agent: agent, threadId: threadId, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline).ok
     }
 
     /// 直达的完整结果（含本次记录的编号）。直达只接受原生插话（steer）与原生立即发送（send_now）；其余都是普通直达（不带 mode）。
-    private func sendDirectDelivery(_ text: String, agent: String, threadId: String, draft: String, attachmentPaths: [String], attachmentSources: [AttachmentSource], queueTTLSeconds: Int?, mode: SendMode? = nil, replacing: UUID? = nil) async -> Delivery {
-        await deliver(text, wire: OwnerCommand.direct(agent: agent, text: text), targetId: threadId, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, mode: mode == .steer || mode == .sendNow ? mode : nil, queueTTLSeconds: queueTTLSeconds, agent: agent, replacing: replacing)
+    private func sendDirectDelivery(_ text: String, agent: String, threadId: String, draft: String, attachmentPaths: [String], attachmentSources: [AttachmentSource], queueTTLSeconds: Int?, autoQueueDeadline: Bool = true, mode: SendMode? = nil, replacing: UUID? = nil) async -> Delivery {
+        await deliver(text, wire: OwnerCommand.direct(agent: agent, text: text), targetId: threadId, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, mode: mode == .steer || mode == .sendNow ? mode : nil, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline, agent: agent, replacing: replacing)
     }
 
     /// 一次发送的结果：ok 是真正的成功（Bridge 受理）；id 是本次发送的编号（失败也有，原因记在 Sent.error；被本地守卫拦下时为 nil）。
@@ -2247,9 +2249,16 @@ final class MacSession {
         return try await BridgeClient(endpoint: endpoint, token: token, session: messageTransport).sendMessage(text: wire, clientMsgId: id, mode: mode, queueTTLSeconds: queueTTLSeconds, responseLanguage: responseLanguage)
     }
 
-    private func deliver(_ text: String, wire: String, targetId: String?, draft: String, attachmentPaths: [String], attachmentSources: [AttachmentSource] = [], mode: SendMode? = nil, queueTTLSeconds: Int? = nil, agent: String? = nil, replacing: UUID? = nil) async -> Delivery {
+    /// #254 C 默认排队期限是否生效：连接中、未暂停、目标声明支持。发送与菜单勾选共用这一判断，不能各写一份。
+    func queueDeadlineDefaultApplies(_ targetId: String?) -> Bool {
+        link == .connected && device?.paused != true && state?.targets.first(where: { $0.id == targetId })?.capabilities?.queueDeadline == true
+    }
+
+    private func deliver(_ text: String, wire: String, targetId: String?, draft: String, attachmentPaths: [String], attachmentSources: [AttachmentSource] = [], mode: SendMode? = nil, queueTTLSeconds: Int? = nil, autoQueueDeadline: Bool = true, agent: String? = nil, replacing: UUID? = nil) async -> Delivery {
         guard sendOverride != nil || (endpoint != nil && token != nil), canControl else { return Delivery(ok: false, id: nil) }
-        if let ttl = queueTTLSeconds {
+        // 显式期限优先；没有显式期限时，默认 3600 只在条件都满足时补（显式「一直等待」不补）。不满足时保持不带期限的原行为。
+        let ttl = queueTTLSeconds ?? (autoQueueDeadline && queueDeadlineDefaultApplies(targetId) ? 3600 : nil)
+        if let ttl {
             guard [3600, 86400].contains(ttl), link == .connected,
                   state?.targets.first(where: { $0.id == targetId })?.capabilities?.queueDeadline == true else { return Delivery(ok: false, id: nil) }
         }
@@ -2278,10 +2287,10 @@ final class MacSession {
         // 被确定拒绝时原记录原位放回（正文、草稿、附件与错误都保留），重试失败不丢内容。
         var replaced: (index: Int, record: Sent)?
         if let replacing, let at = sent.firstIndex(where: { $0.id == replacing }) { replaced = (at, sent.remove(at: at)) }
-        sent.append(Sent(id: id, text: text, at: Date(), afterSeq: history.last?.seq ?? 0, targetId: targetId, anchorT: history.last?.t ?? Int(Date().timeIntervalSince1970 * 1000), draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, agent: agent, mode: mode, queueTTLSeconds: queueTTLSeconds, sessionEpoch: targetId.flatMap { transcripts[$0]?.sessionEpoch },
+        sent.append(Sent(id: id, text: text, at: Date(), afterSeq: history.last?.seq ?? 0, targetId: targetId, anchorT: history.last?.t ?? Int(Date().timeIntervalSince1970 * 1000), draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, agent: agent, mode: mode, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline, sessionEpoch: targetId.flatMap { transcripts[$0]?.sessionEpoch },
                          ownerKind: agent == nil && targetId != nil ? OwnerOperation.kind(ofWire: wire) : nil, anchorItemId: targetId.flatMap { transcripts[$0]?.items.last?.id }, responseLanguage: reportLanguage))
         do {
-            let r = try await transmit(wire, id, mode: mode, queueTTLSeconds: queueTTLSeconds, responseLanguage: reportLanguage)
+            let r = try await transmit(wire, id, mode: mode, queueTTLSeconds: ttl, responseLanguage: reportLanguage)
             if let i = sent.firstIndex(where: { $0.id == id }) { sent[i].eventKey = r.eventKey }
             // 原生插话的「并入未验证」只在权威快照里（progress 的 finished 不带 reason）：受理后取一次快照细化状态。
             if agent != nil, mode == .steer || mode == .sendNow { await refresh() }
@@ -2339,9 +2348,9 @@ final class MacSession {
         defer { if gen == sessionGen { commandBusy.remove(c.key) } }
         switch SendTimingRules.resendRoute(c, bindingTargetId: state?.binding?.targetId, target: target) {
         case .bound:
-            _ = await send(text, mode: .queue)
+            _ = await send(text, mode: .queue, autoQueueDeadline: false)
         case .direct(let agent):
-            _ = await sendDirect(text, agent: agent, threadId: targetId)
+            _ = await sendDirect(text, agent: agent, threadId: targetId, autoQueueDeadline: false)
         case .blocked:
             commandNotes[c.key] = LText(String(localized: "原目标或绑定已变化，请先确认会话再发送"))
         }
@@ -2840,7 +2849,7 @@ final class MacSession {
     /// 输入区发送：取草稿快照 → 发送 → 收尾。全在 Session 里完成，视图中途被撤掉也不丢结果。
     /// 入账（有发送记录，成功或失败）即清掉本次快照里的附件，草稿仅在期间未被改动时清空；守卫拦下（没有记录）保留全部。返回是否真正成功。
     @discardableResult
-    func submitComposer(threadId: String, agent: String?, mode: SendMode? = nil, queueTTLSeconds: Int? = nil) async -> Bool {
+    func submitComposer(threadId: String, agent: String?, mode: SendMode? = nil, queueTTLSeconds: Int? = nil, autoQueueDeadline: Bool = true) async -> Bool {
         let key = draftKey(threadId)
         guard !composerBusy.contains(key) else { return false }
         let snap = composerDrafts[key] ?? ComposerDraft()
@@ -2863,9 +2872,9 @@ final class MacSession {
         let gen = sessionGen
         // 入账（有发送记录，成功或失败）即清掉本次快照（#57）；守卫拦下、没有记录时保留草稿。
         let delivery = if let agent {
-            await sendDirectDelivery(text, agent: agent, threadId: threadId, draft: snap.text, attachmentPaths: paths, attachmentSources: sources, queueTTLSeconds: queueTTLSeconds, mode: mode)
+            await sendDirectDelivery(text, agent: agent, threadId: threadId, draft: snap.text, attachmentPaths: paths, attachmentSources: sources, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline, mode: mode)
         } else {
-            await sendDelivery(text, draft: snap.text, attachmentPaths: paths, attachmentSources: sources, mode: mode, queueTTLSeconds: queueTTLSeconds)
+            await sendDelivery(text, draft: snap.text, attachmentPaths: paths, attachmentSources: sources, mode: mode, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline)
         }
         guard gen == sessionGen else { return false } // 代次已变：不结算草稿、不写提示，新一代的输入框原样保留
         if let refusal = delivery.refusal { composerNotes[key] = refusal }
@@ -2925,9 +2934,9 @@ final class MacSession {
         let gen = sessionGen
         let delivery: Delivery
         if let agent = m.agent {
-            delivery = await sendDirectDelivery(m.text, agent: agent, threadId: threadId, draft: m.draft, attachmentPaths: m.attachmentPaths, attachmentSources: m.attachmentSources, queueTTLSeconds: m.queueTTLSeconds, mode: m.mode, replacing: m.id)
+            delivery = await sendDirectDelivery(m.text, agent: agent, threadId: threadId, draft: m.draft, attachmentPaths: m.attachmentPaths, attachmentSources: m.attachmentSources, queueTTLSeconds: m.queueTTLSeconds, autoQueueDeadline: m.autoQueueDeadline, mode: m.mode, replacing: m.id)
         } else {
-            delivery = await sendDelivery(m.text, draft: m.draft, attachmentPaths: m.attachmentPaths, attachmentSources: m.attachmentSources, mode: m.mode, queueTTLSeconds: m.queueTTLSeconds, replacing: m.id)
+            delivery = await sendDelivery(m.text, draft: m.draft, attachmentPaths: m.attachmentPaths, attachmentSources: m.attachmentSources, mode: m.mode, queueTTLSeconds: m.queueTTLSeconds, autoQueueDeadline: m.autoQueueDeadline, replacing: m.id)
         }
         guard gen == sessionGen else { return false } // 代次已变：旧记录已不恢复，也不写提示进新一代
         if let refusal = delivery.refusal { composerNotes[key] = refusal }

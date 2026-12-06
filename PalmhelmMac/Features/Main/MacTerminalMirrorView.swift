@@ -39,7 +39,7 @@ struct MacTerminalMirrorView: View {
     private var statusLine: some View {
         HStack(spacing: 8) {
             Circle().fill(snapshot?.isOK == true && failures == 0 ? PalmhelmTheme.ok : PalmhelmTheme.warn).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(statusText).font(.caption).foregroundStyle(.secondary).lineLimit(dts.isAccessibilitySize ? nil : 1)
+            Text(statusText).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(dts.isAccessibilitySize ? nil : 1)
             Spacer()
             if failures >= 3 || (snapshot?.isOK == false && ticks > 2) {
                 Button(ScreenCopy.retry) { reset(); start() }.font(.caption).frame(minHeight: 28)
@@ -99,14 +99,14 @@ struct MacTerminalMirrorView: View {
         .background(Color(red: 0.06, green: 0.07, blue: 0.08), in: RoundedRectangle(cornerRadius: 12)) // 固定深色，不随主题
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 4) { // 截断提示放面板下方，不盖住末尾正文与「回到底部」（A1-147 F5-R1）
-            if truncated { Text(ScreenCopy.truncated).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+            if truncated { Text(ScreenCopy.truncated).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).frame(maxWidth: .infinity, alignment: .leading) }
         }
     }
 
     @ViewBuilder private func card(_ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.semibold))
-            Text(body).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(body).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5])).foregroundStyle(Color.secondary.opacity(0.4)))

@@ -57,7 +57,7 @@ struct ConnectionModeRows: View {
             }
             .pickerStyle(.segmented)
             .disabled(switcher.switching)
-            Text(ConnectionModeCopy.explanation(settings.connectionMode)).font(.caption).foregroundStyle(.secondary)
+            Text(ConnectionModeCopy.explanation(settings.connectionMode)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             if let message {
                 Text(message.text.text).font(.caption).foregroundStyle(message.isWarning ? PalmhelmTheme.warn : PalmhelmTheme.bad)
             }
@@ -240,7 +240,7 @@ struct RemoteMacRows: View {
             }
             .disabled(host.isEmpty || code.isEmpty || session.pairing || switcher.switching)
             if case .offline(let reason) = session.link { Text(reason.text).font(.caption).foregroundStyle(PalmhelmTheme.bad) }
-            if session.pairing { Text("正在连接远程 Mac…").font(.caption).foregroundStyle(.secondary) }
+            if session.pairing { Text("正在连接远程 Mac…").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
         }
     }
 

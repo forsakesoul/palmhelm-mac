@@ -9,7 +9,7 @@ struct ComposerSendHint: View {
     var body: some View {
         Text(ThreadSendHintRules.text(hint, agentName: agentName))
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(PalmhelmTheme.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("composer.sendHint")
     }
@@ -29,7 +29,7 @@ struct ComposerSendOptionsEntry: View {
                 Text(text).font(.caption).lineLimit(2)
                 Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption2.weight(.semibold))
             }
-            .foregroundStyle(open ? PalmhelmTheme.accent : Color.secondary)
+            .foregroundStyle(open ? AnyShapeStyle(PalmhelmTheme.accent) : PalmhelmTheme.secondaryColorText)
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(open ? PalmhelmTheme.accent.opacity(0.15) : Color.secondary.opacity(0.12), in: Capsule())
             .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
@@ -48,13 +48,16 @@ struct ComposerSendOptionsPanel: View {
     let direct: Bool
     let canSubmit: Bool
     var current: SendMenuChoice? = nil
+    /// 默认排队期限生效时 ↩ 挂在「1 小时内开始」上（与主按钮 / ↩ 实际发送一致）。
+    var defaultDeadline = false
     let onChoose: (SendMenuItem) -> Void
     let onClose: () -> Void
 
     /// 键盘快捷键提示（行尾小字）：直达菜单不写 ⌘↩（⌘↩ 对直达只是普通排队）。
     private func shortcut(_ choice: SendMenuChoice) -> String? {
         switch choice {
-        case .queueAfterTurn: "↩"
+        case .queueAfterTurn: defaultDeadline ? nil : "↩"
+        case .queueOneHour: defaultDeadline ? "↩" : nil
         case .steerNow: direct ? nil : "⌘↩"
         default: nil
         }
@@ -64,9 +67,9 @@ struct ComposerSendOptionsPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("发送方式").font(.subheadline.weight(.semibold))
-                Text(canSubmit ? "选择后发送当前输入内容" : "输入内容后才能发送；现在只能查看各方式").font(.caption).foregroundStyle(.secondary)
+                Text(canSubmit ? "选择后发送当前输入内容" : "输入内容后才能发送；现在只能查看各方式").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 Spacer(minLength: 8)
-                Button(action: onClose) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                Button(action: onClose) { Image(systemName: "xmark.circle.fill").foregroundStyle(PalmhelmTheme.secondaryText) }
                     .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("关闭")
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
@@ -81,7 +84,7 @@ struct ComposerSendOptionsPanel: View {
                         if !item.enabled, let why = item.disabledReason { Text(why).font(.caption).foregroundStyle(Color(nsColor: .secondaryLabelColor)).lineLimit(2).multilineTextAlignment(.leading) }
                     }
                     Spacer(minLength: 8)
-                    if let key = shortcut(item.choice) { Text(key).font(.caption).foregroundStyle(.secondary) }
+                    if let key = shortcut(item.choice) { Text(key).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                     if item.choice == current { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(PalmhelmTheme.accent) }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 4)

@@ -16,13 +16,13 @@ struct AccountsSection: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("账户额度").font(.headline)
-                        Text("共 \(r.accounts.count) 个").font(.caption).foregroundStyle(.secondary)
+                        Text("共 \(r.accounts.count) 个").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                         Spacer()
                         RefreshButton(loading: session.accountsLoading, help: String(localized: "刷新额度"), label: String(localized: "刷新额度")) { Task { await session.loadAccounts(refresh: true) } }
                     }
-                    if r.throttled == true { Text(QuotaCopy.throttledNote).font(.caption2).foregroundStyle(.secondary) }
+                    if r.throttled == true { Text(QuotaCopy.throttledNote).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
                     if r.accounts.isEmpty {
-                        Text("还没有账户信息").font(.caption).foregroundStyle(.secondary).frame(maxHeight: .infinity, alignment: .top)
+                        Text("还没有账户信息").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).frame(maxHeight: .infinity, alignment: .top)
                     } else {
                         // 摘要列表：可滚动，最高 140pt；溢出只在列表内部滚动
                         let summaries = VStack(alignment: .leading, spacing: 4) {
@@ -45,7 +45,7 @@ struct AccountsSection: View {
                                 .frame(maxHeight: .infinity, alignment: .top)
                         }
                     }
-                    Text(QuotaCopy.footnote).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(QuotaCopy.footnote).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, maxHeight: fixedHeight == nil ? nil : .infinity, alignment: .topLeading)
                 .card()
@@ -65,7 +65,7 @@ struct AccountsSection: View {
                 } else if session.link == .connected {
                     SkeletonLines(count: 3)
                 } else {
-                    Text("未连接这台 Mac，连上后自动加载。").font(.caption).foregroundStyle(.secondary)
+                    Text("未连接这台 Mac，连上后自动加载。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
                 Spacer(minLength: 0)
             }
@@ -99,13 +99,13 @@ private struct AccountSummaryRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(QuotaCopy.providerTitle(a.provider)).font(.subheadline.weight(.semibold))
-                    Text((a.provider == "claude" ? "· " : "") + QuotaCopy.planTitle(a)).font(.caption).foregroundStyle(.secondary)
-                    if let label = a.label { Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    Text((a.provider == "claude" ? "· " : "") + QuotaCopy.planTitle(a)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                    if let label = a.label { Text(label).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1) }
                     Spacer(minLength: 0)
                 }
                 Text(line2)
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(note != nil ? PalmhelmTheme.warn : .secondary)
+                    .foregroundStyle(note != nil ? AnyShapeStyle(PalmhelmTheme.warn) : PalmhelmTheme.secondaryColorText)
                     .lineLimit(1)
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
@@ -154,7 +154,7 @@ private struct AccountDetail: View {
             }
             if windows.isEmpty {
                 Text(["claude", "codex", "agy", "qoder"].contains(a.provider) ? String(localized: "暂无可显示的订阅窗口：等待新读数，或此账户不提供订阅窗口。") : String(localized: "不适用订阅窗口。"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             ForEach(windows) { w in
                 let expired = QuotaCopy.windowExpired(w, now: now)
@@ -162,7 +162,7 @@ private struct AccountDetail: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(QuotaCopy.shortWindowTitle(w)).font(.caption.weight(.semibold))
-                        Text(QuotaCopy.resetText(w, now: now)).font(.caption2).foregroundStyle(expired ? PalmhelmTheme.warn : .secondary).lineLimit(1)
+                        Text(QuotaCopy.resetText(w, now: now)).font(.caption2).foregroundStyle(expired ? AnyShapeStyle(PalmhelmTheme.warn) : PalmhelmTheme.secondaryColorText).lineLimit(1)
                         Spacer(minLength: 0)
                         Text(QuotaCopy.usedText(w)).font(.caption.monospacedDigit())
                     }
@@ -173,8 +173,8 @@ private struct AccountDetail: View {
                 .accessibilityLabel("\(QuotaCopy.windowTitle(w))，\(QuotaCopy.usedText(w))，\(QuotaCopy.resetText(w, now: now))\(evidence.map { "，\($0)" } ?? "")")
             }
             // 套餐说明（#149）：视觉上的兄弟文本，随详情滚动；账户行的 AX 标签不改。
-            if let planNote = QuotaCopy.planQuotaNote(a) { Text(planNote).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            if let t = a.observedAt { Text("采集于 \(Self.timeText(t))").font(.caption2).foregroundStyle(.secondary) }
+            if let planNote = QuotaCopy.planQuotaNote(a) { Text(planNote).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true) }
+            if let t = a.observedAt { Text("采集于 \(Self.timeText(t))").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }

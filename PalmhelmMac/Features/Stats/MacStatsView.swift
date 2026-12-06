@@ -75,8 +75,8 @@ struct MacStatsView: View {
             : String(localized: "这台 Mac 的本地记录 · 按参考 API 价估算 · 不是账单 / 订阅额度")
         return pageState.headline(defaultText: source, lastUpdated: t, refreshing: refreshing, offline: session.link != .connected, failure: session.usageError?.text)
     }
-    private var subtitleTint: Color {
-        switch pageState { case .failed: PalmhelmTheme.bad; case .disconnected, .empty: .secondary; case .loading: .secondary; case .ready: session.usageError != nil || session.link != .connected ? PalmhelmTheme.warn : .secondary }
+    private var subtitleTint: AnyShapeStyle {
+        switch pageState { case .failed: AnyShapeStyle(PalmhelmTheme.bad); case .disconnected, .empty: PalmhelmTheme.secondaryColorText; case .loading: PalmhelmTheme.secondaryColorText; case .ready: session.usageError != nil || session.link != .connected ? AnyShapeStyle(PalmhelmTheme.warn) : PalmhelmTheme.secondaryColorText }
     }
     private var controls: some View {
         HStack(spacing: 8) {
@@ -174,7 +174,7 @@ private struct ChartPlaceholder: View {
     var body: some View {
         ZStack {
             if case .loading = state { SkeletonBlock(height: height, cornerRadius: 8) }
-            else { RoundedRectangle(cornerRadius: 8).fill(PalmhelmTheme.card2.opacity(0.5)).overlay(Text(TrendCard.placeholderLine(state)).font(.caption).foregroundStyle(.secondary)) }
+            else { RoundedRectangle(cornerRadius: 8).fill(PalmhelmTheme.card2.opacity(0.5)).overlay(Text(TrendCard.placeholderLine(state)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)) }
         }
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
         .accessibilityLabel(TrendCard.placeholderLine(state))
@@ -258,17 +258,17 @@ private struct TrendCard: View {
                 }
                 statusRow(g)
                 ChartCard(u: g.u, w: g.w, segment: segment, data: g.data, plotHeight: UsageLayout.chartHeight(wide: wide), now: now)
-                Text("悬停或用 ← → 查看单个时段；点按「详情」看缺口原因。").font(.caption2).foregroundStyle(.secondary)
+                Text("悬停或用 ← → 查看单个时段；点按「详情」看缺口原因。").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                 Spacer(minLength: 0)
                 Text(UsageModel.timesLine(generatedT: g.u.generatedT, asOfT: g.e.pricing.asOfT, tz: UsageModel.timeZone(g.u)))
-                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1)
             } else {
                 HStack(alignment: .top, spacing: 28) {
                     summary(title: String(localized: "Token 总计"), value: "—", caption: String(localized: "\(segment.label) · 含缓存"))
                     summary(title: String(localized: "≈ 估算金额"), value: "—", caption: String(localized: "参考 API 价"))
                     Spacer(minLength: 0)
                 }
-                Text(Self.placeholderLine(state)).font(.caption).foregroundStyle(.secondary)
+                Text(Self.placeholderLine(state)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 ChartPlaceholder(state: state, height: UsageLayout.chartHeight(wide: wide) + UsageChartLayout.labelBand(scale: 1))
             }
         }
@@ -290,9 +290,9 @@ private struct TrendCard: View {
 
     private func summary(title: String, value: String, caption: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText)
             Text(value).font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-            Text(caption).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            Text(caption).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1)
         }
     }
 
@@ -307,7 +307,7 @@ private struct TrendCard: View {
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("数据状态：\(headline)").font(.caption.weight(.semibold)).foregroundStyle(u.partial ? PalmhelmTheme.warn : .primary)
-                Text(UsageModel.confirmedText(u, tz: UsageModel.timeZone(u))).font(.caption2).foregroundStyle(.secondary)
+                Text(UsageModel.confirmedText(u, tz: UsageModel.timeZone(u))).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                 Spacer(minLength: 0)
                 Button("详情") { showDetail = true }.controlSize(.small).buttonStyle(.borderless)
                     .popover(isPresented: $showDetail, arrowEdge: .bottom) { detail(g) }
@@ -325,10 +325,10 @@ private struct TrendCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("缺口原因").font(.headline)
             if u.partial, !u.reasons.isEmpty { Text(u.reasons.map(UsageCopy.reason).joined(separator: "；")).font(.caption) }
-            else { Text("本次没有扫描缺口。").font(.caption).foregroundStyle(.secondary) }
-            if (t.ttlUnknownTokens ?? 0) > 0 { Text(UsageCopy.reason("cache_ttl_unknown")).font(.caption).foregroundStyle(.secondary) }
-            ForEach(UsageModel.truncationNotes(e), id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary) }
-            Text(UsageModel.timesLine(generatedT: u.generatedT, asOfT: e.pricing.asOfT, tz: UsageModel.timeZone(u))).font(.caption2).foregroundStyle(.secondary)
+            else { Text("本次没有扫描缺口。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
+            if (t.ttlUnknownTokens ?? 0) > 0 { Text(UsageCopy.reason("cache_ttl_unknown")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
+            ForEach(UsageModel.truncationNotes(e), id: \.self) { Text($0).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
+            Text(UsageModel.timesLine(generatedT: u.generatedT, asOfT: e.pricing.asOfT, tz: UsageModel.timeZone(u))).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
         }
         .padding(14).frame(width: 300, alignment: .leading)
     }
@@ -403,7 +403,7 @@ struct ChartCard: View {
             HStack {
                 Text("Token").font(.headline)
                 Spacer()
-                Text(String(localized: "\(c.daily ? String(localized: "按日") : String(localized: "按小时")) · 时区 \(tz.identifier)")).font(.caption).foregroundStyle(.secondary)
+                Text(String(localized: "\(c.daily ? String(localized: "按日") : String(localized: "按小时")) · 时区 \(tz.identifier)")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             do {
                 Chart {
@@ -514,7 +514,7 @@ struct ChartCard: View {
                                 if let x = proxy.position(forX: item.element.key) {
                                     Text(labels[item.offset])
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(PalmhelmTheme.secondaryText)
                                         .fixedSize()
                                         .position(x: g[plot].minX + x, y: g[plot].maxY + UsageChartLayout.labelBand(scale: 1) / 2)
                                 }
@@ -538,10 +538,10 @@ struct ChartCard: View {
                 .onChange(of: rawSelectedKey) { _, k in selectedKey = k } // 悬停 → 类目；离开（nil）清除
                 .accessibilityLabel("\(segment.label)用量柱图，按模型堆叠")
                 .accessibilityChartDescriptor(UsageAudioGraph(data: data, keys: audioKeys)) // Audio Graph 概览；鼠标移动不播报
-                if bars.allSatisfy({ $0.total == 0 }) { Text("本次没有用量：已确认时段内为零，占位与交互照常可用。").font(.caption).foregroundStyle(.secondary) }
+                if bars.allSatisfy({ $0.total == 0 }) { Text("本次没有用量：已确认时段内为零，占位与交互照常可用。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                 if !slots.isEmpty { slotLegend(slots) }
                 legend
-                if !c.coversAll { Text("小时数据未覆盖今日全部时段").font(.caption2).foregroundStyle(.secondary) } // 不补 0、不用差值捏造
+                if !c.coversAll { Text("小时数据未覆盖今日全部时段").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) } // 不补 0、不用差值捏造
             }
         }
         .onChange(of: data) { _, _ in selectedKey = nil; rawSelectedKey = nil } // 响应更新 / 切范围：清除选中
@@ -583,7 +583,7 @@ struct ChartCard: View {
         // 只有 now 落在所展示日期内、存在当前时段时，才写「竖线 = 现在」
         if slots.contains(where: { $0.start <= now && now < $0.end }) { parts.append(String(localized: "竖线 = 现在 \(nowText)")) }
         return Text(parts.joined(separator: " · ") + "；" + confirmed)
-            .font(.caption2).foregroundStyle(.secondary)
+            .font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel("占位说明：" + parts.joined(separator: "，") + "，" + confirmed)
     }
@@ -669,7 +669,7 @@ private struct SlotTipView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption.weight(.semibold))
-            Text(text).font(.caption).foregroundStyle(.secondary)
+            Text(text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
         .padding(10)
         .background(PalmhelmTheme.card2, in: RoundedRectangle(cornerRadius: 8))
@@ -684,7 +684,7 @@ private struct TipView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(tip.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(tip.title).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText)
             if tip.isEmpty {
                 Text(UsageModel.Tip.emptyText).font(.callout)
             } else {
@@ -696,7 +696,7 @@ private struct TipView: View {
                         Text(r.name).font(.caption).lineLimit(typeSize.isAccessibilitySize ? 3 : 1).truncationMode(.middle).help(r.name)
                         Spacer(minLength: 8)
                         Text(r.tokensText).font(.caption).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
-                        Text("\(r.percent)%").font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 36, alignment: .trailing)
+                        Text("\(r.percent)%").font(.caption).monospacedDigit().foregroundStyle(PalmhelmTheme.secondaryText).frame(minWidth: 36, alignment: .trailing)
                     }
                 }
             }
@@ -781,10 +781,10 @@ private struct WorkingCard: View {
                 Text("正在工作").font(.headline)
                 Spacer()
                 Text(n.map(String.init) ?? "—").font(.system(size: 28, weight: .bold, design: .rounded)).monospacedDigit() // 断线不写 0
-                Text("个会话").font(.caption).foregroundStyle(.secondary)
+                Text("个会话").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             if working.isEmpty {
-                Text(connected ? String(localized: "没有正在工作的会话。") : String(localized: "未连接，无法得知正在工作的会话。")).font(.caption).foregroundStyle(.secondary).frame(maxHeight: .infinity, alignment: .top)
+                Text(connected ? String(localized: "没有正在工作的会话。") : String(localized: "未连接，无法得知正在工作的会话。")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).frame(maxHeight: .infinity, alignment: .top)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
@@ -796,9 +796,9 @@ private struct WorkingCard: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
                 HStack {
-                    Text("共 \(working.count) 个 · 列表可滚动").font(.caption2).foregroundStyle(.secondary)
+                    Text("共 \(working.count) 个 · 列表可滚动").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     Spacer()
-                    Text("点按一行进入会话").font(.caption2).foregroundStyle(.secondary)
+                    Text("点按一行进入会话").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
             }
         }
@@ -824,11 +824,11 @@ private struct WorkingRow: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(target.agentName ?? target.projectName).font(.caption.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                         if let topic = target.statsTopic, !topic.isEmpty {
-                            Text(topic).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                            Text(topic).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1).truncationMode(.tail)
                         }
                     }
                     Spacer(minLength: 6)
-                    Text(session.activityText(target, at: ctx.date)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    Text(session.activityText(target, at: ctx.date)).font(.caption2.monospacedDigit()).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1)
                 }
                 .padding(.horizontal, 6).padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -858,14 +858,14 @@ private struct SourcesCard: View {
                         PricingSection(compact: true, part: .summary)
                     } else {
                         Text("记录来源").font(.subheadline.weight(.semibold))
-                        if case .loading = state { SkeletonLines(count: 3) } else { Text(TrendCard.placeholderLine(state)).font(.caption).foregroundStyle(.secondary) }
+                        if case .loading = state { SkeletonLines(count: 3) } else { Text(TrendCard.placeholderLine(state)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                     }
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
             // 卡底固定区：更新操作与说明始终在底部，不随正文滚动（A1-194 R4）
             if e != nil { PricingSection(compact: true, part: .refresh) }
-            Text("只下载公开价格表，不上传会话；普通网络请求会暴露出口 IP。").font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("只下载公开价格表，不上传会话；普通网络请求会暴露出口 IP。").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, maxHeight: fixedHeight == nil ? nil : .infinity, alignment: .topLeading)
         .card()
@@ -888,7 +888,7 @@ private struct SourcesCard: View {
                             .foregroundStyle(Self.tint(s.status))
                     }
                     // 原因最多两行；完整原因放进悬停提示（不截断丢失）
-                    if let why { Text(why).font(.caption2).foregroundStyle(.secondary).lineLimit(2).help(why).fixedSize(horizontal: false, vertical: true) }
+                    if let why { Text(why).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(2).help(why).fixedSize(horizontal: false, vertical: true) }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(UsageCopy.sourceName(s.source))，\(UsageCopy.status(s.status))\(why.map { "，\($0)" } ?? "")")
@@ -909,7 +909,7 @@ private struct ActivityCard: View {
     var cellHeight: CGFloat? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { Text("活动时段 · 近 7 天").font(.headline); Spacer(); Text(u.map { String(localized: "时区 \(UsageModel.timeZone($0).identifier) · 用量活动记录数") } ?? String(localized: "用量活动记录数")).font(.caption).foregroundStyle(.secondary) }
+            HStack { Text("活动时段 · 近 7 天").font(.headline); Spacer(); Text(u.map { String(localized: "时区 \(UsageModel.timeZone($0).identifier) · 用量活动记录数") } ?? String(localized: "用量活动记录数")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
             if let u {
                 HeatmapView(u: u, showsHeader: false, cellHeight: cellHeight) // 卡头已标明周期 / 时区 / 口径，不再重复二级标题
             } else {
@@ -917,7 +917,7 @@ private struct ActivityCard: View {
                 ChartPlaceholder(state: state, height: 7 * (cellHeight ?? UsageLayout.heatCellWide) + 6 * UsageLayout.heatGap)
             }
             Spacer(minLength: 0)
-            Text("每格是活动记录数，不是 token；独立于上方的范围。").font(.caption2).foregroundStyle(.secondary)
+            Text("每格是活动记录数，不是 token；独立于上方的范围。").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
         }
         .frame(maxWidth: .infinity, maxHeight: fixedHeight == nil ? nil : .infinity, alignment: .topLeading)
         .card()
@@ -942,7 +942,7 @@ private struct ModelTable: View {
     private var placeholder: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text("模型明细").font(.headline); Spacer() }
-            if case .loading = state { SkeletonLines(count: 3) } else { Text(TrendCard.placeholderLine(state)).font(.caption).foregroundStyle(.secondary) }
+            if case .loading = state { SkeletonLines(count: 3) } else { Text(TrendCard.placeholderLine(state)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
         }
         .frame(maxWidth: .infinity, maxHeight: fixedHeight == nil ? nil : .infinity, alignment: .topLeading)
         .card()
@@ -957,9 +957,9 @@ private struct ModelTable: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("模型明细").font(.headline); Spacer()
-                Text(vis.hidden > 0 ? String(localized: "已隐藏无用量的行") : String(localized: "同一模型不同来源分行")).font(.caption).foregroundStyle(.secondary)
+                Text(vis.hidden > 0 ? String(localized: "已隐藏无用量的行") : String(localized: "同一模型不同来源分行")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
-            if rows.isEmpty { Text("该时段没有模型记录。").font(.caption).foregroundStyle(.secondary) }
+            if rows.isEmpty { Text("该时段没有模型记录。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
             else {
                 // 表视口：Grid 的最小宽度 = 视口宽（宽时填满、模型列吃掉剩余空间，金额列贴右）；窄时内部横向滚动（A1-194 R6 / A1-195 R6a）
                 GeometryReader { vp in
@@ -969,7 +969,7 @@ private struct ModelTable: View {
                             Text("模型").frame(minWidth: 150, maxWidth: .infinity, alignment: .leading)
                             ForEach([String(localized: "输入"), String(localized: "输出"), String(localized: "缓存读取"), String(localized: "缓存写入"), String(localized: "TTL 未知"), String(localized: "总 Token"), String(localized: "可估价金额")], id: \.self) { Text($0).frame(minWidth: 56, alignment: .trailing) }
                         }
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                         Divider().gridCellUnsizedAxes(.horizontal)
                         ForEach(rows) { r in
                             GridRow(alignment: .firstTextBaseline) {
@@ -985,7 +985,7 @@ private struct ModelTable: View {
                                 Text(UsageAccuracy.hasUnknownTTL(r) ? String(localized: "有") : String(localized: "无")).frame(minWidth: 56, alignment: .trailing)
                                 Text(UsageModel.tokens(r.tokens.total)).frame(minWidth: 56, alignment: .trailing)
                                 Text(UsageModel.costText(r)).monospacedDigit().frame(minWidth: 56, alignment: .trailing)
-                                    .foregroundStyle(r.costUsd == nil ? .secondary : .primary)
+                                    .foregroundStyle(r.costUsd == nil ? PalmhelmTheme.secondaryText : AnyShapeStyle(HierarchicalShapeStyle.primary))
                                     .help(UsageAccuracy.priceDetail(r, rules: e.pricing.cacheLongRules))
                             }
                             .font(.caption.monospacedDigit())
@@ -1015,9 +1015,9 @@ private struct ModelTable: View {
             // 脚注贴底：TTL 未知与未报价的口径说明（不隐藏故障）
             Spacer(minLength: 0)
             if (t.ttlUnknownTokens ?? 0) > 0 {
-                Text("有 \(UsageModel.tokens(t.ttlUnknownTokens ?? 0)) token 的缓存 TTL 未知，未计入金额；估算不是实际账单。").font(.caption2).foregroundStyle(.secondary)
+                Text("有 \(UsageModel.tokens(t.ttlUnknownTokens ?? 0)) token 的缓存 TTL 未知，未计入金额；估算不是实际账单。").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             }
-            ForEach(UsageModel.truncationNotes(e), id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary) }
+            ForEach(UsageModel.truncationNotes(e), id: \.self) { Text($0).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
         }
         .frame(maxWidth: .infinity, maxHeight: fixedHeight == nil ? nil : .infinity, alignment: .topLeading)
         .card()
@@ -1033,13 +1033,13 @@ struct HeatmapView: View {
     var body: some View {
         let maxV = max(1, u.heatmap.activity.flatMap { $0 }.max() ?? 1)
         VStack(alignment: .leading, spacing: 8) {
-            if showsHeader { HStack { Text("7 天活动").font(.subheadline.weight(.semibold)); Spacer(); Text("用量活动记录数").font(.caption).foregroundStyle(.secondary) } }
+            if showsHeader { HStack { Text("7 天活动").font(.subheadline.weight(.semibold)); Spacer(); Text("用量活动记录数").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) } }
             Grid(horizontalSpacing: 2, verticalSpacing: 2) {
                 // 小时刻度：每 3 小时一个，标在对应的列上方
                 GridRow {
                     Color.clear.frame(width: 34, height: 1)
                     ForEach(0..<24, id: \.self) { h in
-                        Text(h % 3 == 0 ? "\(h)" : "").font(.system(size: 8, design: .monospaced)).foregroundStyle(.secondary)
+                        Text(h % 3 == 0 ? "\(h)" : "").font(.system(size: 8, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText)
                             .frame(maxWidth: .infinity)
                             .fixedSize()
                     }
@@ -1047,7 +1047,7 @@ struct HeatmapView: View {
                 ForEach(Array(u.heatmap.days.enumerated()), id: \.offset) { i, day in
                     let row = i < u.heatmap.activity.count ? u.heatmap.activity[i] : []
                     GridRow {
-                        Text(String(day.suffix(5))).font(.system(size: 9, design: .monospaced)).foregroundStyle(.secondary).frame(width: 34, alignment: .leading)
+                        Text(String(day.suffix(5))).font(.system(size: 9, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText).frame(width: 34, alignment: .leading)
                         ForEach(0..<24, id: \.self) { h in
                             let v = h < row.count ? row[h] : 0
                             HeatCell(fill: UsageSeriesColor.heatColor(level: UsageSeriesColor.heatLevel(value: v, maxValue: maxV), family: PalmhelmThemeStore.shared.family), cellHeight: cellHeight,
@@ -1112,11 +1112,11 @@ private struct LegacyUsage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Text("Token 类型").font(.caption).foregroundStyle(.secondary)
+                Text("Token 类型").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 ForEach(TokenKind.allCases, id: \.self) { k in
                     let on = kinds.contains(k)
                     Button(k.label) { if on { if kinds.count > 1 { kinds.remove(k) } } else { kinds.insert(k) } }
-                        .buttonStyle(.bordered).tint(on ? PalmhelmTheme.accent : .secondary)
+                        .palmhelmButtonStyle(.secondary).tint(on ? PalmhelmTheme.accent : .secondary)
                 }
             }
             HStack(alignment: .top, spacing: 14) {
@@ -1141,10 +1141,10 @@ private struct LegacyUsage: View {
         let legendIndices = (0..<plan.named.count).map { $0 } + (plan.hasAggregate ? [UsageLegacyStacks.aggregateIndex] : [])
         let daily = u.bucketMs >= 86_400_000
         return VStack(alignment: .leading, spacing: 8) {
-            HStack { Text("Token").font(.headline); Spacer(); Text(daily ? "按模型堆叠 · 1 天" : "按模型堆叠 · 1 小时").font(.caption).foregroundStyle(.secondary) }
+            HStack { Text("Token").font(.headline); Spacer(); Text(daily ? "按模型堆叠 · 1 天" : "按模型堆叠 · 1 小时").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
             HStack { Spacer(); Text(total.shown).font(.system(.title3, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6) }
-            if let m = money(allModels, kinds) { Text("所选 \(m)").font(.caption).foregroundStyle(.secondary) }
-            if total == 0 { Text("该时段没有用量。").font(.caption).foregroundStyle(.secondary).frame(height: 200) }
+            if let m = money(allModels, kinds) { Text("所选 \(m)").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
+            if total == 0 { Text("该时段没有用量。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).frame(height: 200) }
             else {
                 Chart(stacks) { st in
                     BarMark(x: .value(String(localized: "时段"), Date(timeIntervalSince1970: Double(st.t) / 1000), unit: daily ? .day : .hour), y: .value("token", st.tokens))
@@ -1167,7 +1167,7 @@ private struct LegacyUsage: View {
                             RoundedRectangle(cornerRadius: 2).fill(seriesFill(m.index)).frame(width: 10, height: 10)
                             Text(m.isAggregateKey ? String(localized: "其他（服务端合并）") : m.model).font(.caption).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
-                            Text(m.total.shown).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(m.total.shown).font(.caption.monospacedDigit()).foregroundStyle(PalmhelmTheme.secondaryText)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -1193,7 +1193,7 @@ private struct LegacyUsage: View {
                 let total = r.byModel.values.reduce(0) { $0 + $1.total(kinds) }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack { Text(title); Spacer(); Text(total.shown).font(.system(.body, design: .monospaced)) }
-                    if let m = money(r.byModel, kinds) { Text("所选 \(m)").font(.caption).foregroundStyle(.secondary) }
+                    if let m = money(r.byModel, kinds) { Text("所选 \(m)").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                 }
                 .padding(.vertical, 3)
             }

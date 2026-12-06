@@ -28,7 +28,7 @@ struct PalmhelmSegmented<Value: Hashable>: View {
                     ForEach(Array(options.enumerated()), id: \.offset) { _, o in
                         Button { selection = o.value } label: {
                             Text(o.label).font(.callout.weight(.medium)) // 字重固定：选中不换粗，文字几何不变
-                                .foregroundStyle(o.value == selection ? Color.primary : Color.secondary)
+                                .foregroundStyle(o.value == selection ? AnyShapeStyle(Color.primary) : PalmhelmTheme.secondaryColorText)
                                 .frame(width: w, height: height)
                                 .contentShape(Rectangle())
                         }
@@ -42,7 +42,7 @@ struct PalmhelmSegmented<Value: Hashable>: View {
             .frame(width: g.size.width, height: height, alignment: .leading)
             .background(PalmhelmTheme.card2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             // 键盘聚焦环：画在和外框同一个圆角矩形上（系统自带的直角焦点环已关掉）
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(PalmhelmTheme.accent, lineWidth: focused ? 2 : 0))
+            .overlay(SegmentedChrome(focused: focused))
         }
         .frame(width: segmentWidth.map { $0 * CGFloat(options.count) }, height: height)
         .focusable(true, interactions: SegmentedRules.focusInteractions) // 只在键盘导航时可聚焦：点击 / 启动不抢焦点
@@ -54,5 +54,22 @@ struct PalmhelmSegmented<Value: Hashable>: View {
             selection = options[SegmentedRules.moved(from: index, count: options.count, by: delta)].value
         }
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// 外框的描边与焦点环：纸感时描边画在外框内，焦点环外扩，两者不重叠（A1：焦点环与内边框分开）。
+/// nil 时保持原来的焦点环写法。分支放在小 View 的 body 里，主题切换时才能被观察跟踪。
+private struct SegmentedChrome: View {
+    let focused: Bool
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        if tokens.components != nil {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(tokens.frame, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(PalmhelmTheme.accent, lineWidth: focused ? 2 : 0).padding(-3)
+            }
+        } else {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(PalmhelmTheme.accent, lineWidth: focused ? 2 : 0)
+        }
     }
 }

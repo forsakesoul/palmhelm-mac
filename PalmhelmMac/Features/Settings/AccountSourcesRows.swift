@@ -21,7 +21,7 @@ struct AccountSourcesRows: View {
     var body: some View {
         Group {
             Text("这里列出要采集额度的 Codex 或 Claude 配置目录。每个目录都是一个独立账户；同一账户的多个目录会合并显示，额度不相加。保存后需要重启 Bridge 才生效。")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             if let loadError = gate.loadError {
                 Text(loadError).font(.caption).foregroundStyle(PalmhelmTheme.bad)
                 Button("删除损坏的来源文件") { deleteBroken() }.controlSize(.small).disabled(busy || !gate.canDeleteBroken(current: current))
@@ -33,7 +33,7 @@ struct AccountSourcesRows: View {
                 }
             }
             if gate.draft.isEmpty, gate.loadError == nil {
-                Text("尚未添加。未添加时 Bridge 只读默认的 Codex 与 Claude 目录。").foregroundStyle(.secondary)
+                Text("尚未添加。未添加时 Bridge 只读默认的 Codex 与 Claude 目录。").foregroundStyle(PalmhelmTheme.secondaryText)
             }
             ForEach(gate.draft.indices, id: \.self) { i in
                 row(i)
@@ -87,10 +87,10 @@ struct AccountSourcesRows: View {
                 .disabled(busy || !gate.canAct(current: current) || gate.draft[i].path.isEmpty)
                 let states = gate.claudeStates(current: current, running: engine.isRunning, pendingRestart: engine.pendingRestart)
                 if !gate.dirty, let state = states[i] {
-                    Text(ClaudeRootStatus.text(state)).font(.caption).foregroundStyle(state == .installed ? Color.secondary : PalmhelmTheme.warn)
+                    Text(ClaudeRootStatus.text(state)).font(.caption).foregroundStyle(state == .installed ? PalmhelmTheme.secondaryColorText : AnyShapeStyle(PalmhelmTheme.warn))
                 }
                 Text("先保存列表再操作；只写这个目录的 settings.json 与 Palmhelm 自己的状态行记录，不改其它配置。安装或卸载后会刷新一次账户。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
         }
     }

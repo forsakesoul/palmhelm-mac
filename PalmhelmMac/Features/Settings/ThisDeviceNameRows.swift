@@ -19,7 +19,7 @@ struct ThisDeviceNameRows: View {
             if saving { ProgressView().controlSize(.small) }
         }
         if let message { Text(message.text).font(.caption).foregroundStyle(PalmhelmTheme.warn) }
-        Text("名字显示在手机的消息来源里，不影响连接与权限。").font(.caption).foregroundStyle(.secondary)
+        Text("名字显示在手机的消息来源里，不影响连接与权限。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
     }
 
     private func save() {

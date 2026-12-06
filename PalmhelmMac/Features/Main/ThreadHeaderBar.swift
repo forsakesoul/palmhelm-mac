@@ -13,7 +13,7 @@ struct ThreadDetail: Identifiable, Equatable {
 /// 只接收已经算好的显示值，不依赖会话状态，便于预览与测试。
 struct ThreadHeaderBar: View {
     let statusText: String
-    let statusTone: Color
+    let statusTone: AnyShapeStyle
     let durationText: String?
     let modelText: String?
     /// 模型胶囊的读屏文字（含来源、完整模型、等级）：可见文字只有简写；nil 时读可见文字。
@@ -23,7 +23,7 @@ struct ThreadHeaderBar: View {
         HStack(spacing: 8) {
             statusCapsule
             if let modelText {
-                capsule { Text(modelText).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
+                capsule { Text(modelText).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1).truncationMode(.tail) }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Self.spokenModel(visible: modelText, spoken: modelAccessibility))
                     .accessibilityIdentifier("threadHeader.model")
@@ -42,7 +42,7 @@ struct ThreadHeaderBar: View {
             Circle().fill(statusTone).frame(width: 7, height: 7)
             Text(statusText).lineLimit(1)
             if let durationText {
-                Text(durationText).foregroundStyle(.secondary).lineLimit(1)
+                Text(durationText).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1)
             }
         }
         .accessibilityElement(children: .combine)
@@ -74,7 +74,7 @@ struct ThreadDetailsButton: View {
 
     var body: some View {
         Button("详情") { showDetails = true }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(PalmhelmTheme.secondaryText)
             .accessibilityLabel("会话详情")
             .popover(isPresented: $showDetails, arrowEdge: .bottom) { detailList }
             .onChange(of: showDetails) { _, on in onDetailsShownChange?(on) }
@@ -85,7 +85,7 @@ struct ThreadDetailsButton: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(details) { d in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(d.label).font(.caption).foregroundStyle(.secondary)
+                    Text(d.label).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     Text(d.value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
             }

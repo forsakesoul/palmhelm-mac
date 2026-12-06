@@ -12,7 +12,7 @@ struct UpdateSettingsRows: View {
             Button("检查更新…") { updates.checkForUpdates() }
                 .disabled(!updates.canCheckForUpdates)
             Text(updates.isAvailable ? "更新从 GitHub 下载，经签名校验；自动下载的更新会在退出 Palmhelm 后安装，下次打开即为新版。" : "开发构建不检查更新。")
-                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).multilineTextAlignment(.center)
         }
         .frame(maxWidth: 420)
     }

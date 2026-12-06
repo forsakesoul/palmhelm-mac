@@ -18,7 +18,7 @@ struct HookInstallationRows: View {
                 .accessibilityValue(stateText(setting.state, provider: provider))
                 .disabled(blockedByBuild || foreign || setting.busy || !session.canControl || !(setting.state == .on || setting.state == .stale || setting.state == .off) || session.link != .connected)
                 HStack {
-                    Text(stateText(setting.state, provider: provider)).font(.caption).foregroundStyle(.secondary)
+                    Text(stateText(setting.state, provider: provider)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     if setting.busy { ProgressView().controlSize(.small).accessibilityLabel("正在更新审批定义") }
                     Spacer()
                     if foreign, let request = session.hookRepairCandidate(provider) {
@@ -40,15 +40,15 @@ struct HookInstallationRows: View {
                 } else if foreign, let refusal {
                     Text(refusal.text).font(.caption).foregroundStyle(PalmhelmTheme.warn)
                 }
-                if let note = setting.note { Text(note.text).font(.caption).foregroundStyle(.secondary) }
+                if let note = setting.note { Text(note.text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                 if provider == .codex {
                     Text("请在 Codex 里运行 /hooks 信任 Palmhelm 的 hook；更新后需要重新信任。无法核实是否已信任，已安装不等于已生效。")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
             }
         }
         Text("只支持默认的 ~/.claude/settings.json 与 ~/.codex/hooks.json。保留其他钩子；关闭只卸载 Palmhelm 的定义，不更改审批权限。")
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         .confirmationDialog("将审批钩子改到当前正式版？", isPresented: Binding(get: { repairRequest != nil }, set: { if !$0 { repairRequest = nil } }), titleVisibility: .visible) {
             Button("修复到当前正式版") {
                 if let r = repairRequest { Task { await session.confirmHookRepair(r) } }

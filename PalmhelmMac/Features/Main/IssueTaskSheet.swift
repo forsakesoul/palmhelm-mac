@@ -178,7 +178,7 @@ struct IssueTaskSheet: View {
                             historyView(options)
                         } else {
                         if !session.canControl {
-                            Text("此设备只有查看权限，不能派发任务；仍可查看来源与已受理的任务。").foregroundStyle(.secondary)
+                            Text("此设备只有查看权限，不能派发任务；仍可查看来源与已受理的任务。").foregroundStyle(PalmhelmTheme.secondaryText)
                         }
                         if session.canControl && (pending != nil || submitCoordinator.slotState == .unreadable || submitCoordinator.slotState == .lost) {
                             slotRecoverySection
@@ -206,7 +206,7 @@ struct IssueTaskSheet: View {
                                 if step == .review { reviewSection(options) }
                             }
                         } else if let loadError {
-                            Text(loadError.text).foregroundStyle(.secondary)
+                            Text(loadError.text).foregroundStyle(PalmhelmTheme.secondaryText)
                             Button(String(localized: "重试")) { Task { await requestOptions(recheck: false) } }
                                 .disabled(isChecking)
                         } else {
@@ -347,16 +347,16 @@ struct IssueTaskSheet: View {
                     if IssueTaskTargetReconcile.lockIsUnavailable(lockedId: lockedTargetId, snapshot: snapshot) {
                         Text("原会话已不可用，请改选其它会话。").font(.caption).foregroundStyle(PalmhelmTheme.warn)
                     } else {
-                        Text("从线程进入：任务将派发到「\(name)」。").font(.caption).foregroundStyle(.secondary)
+                        Text("从线程进入：任务将派发到「\(name)」。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     Button("改选会话") { chooseDifferentTarget() }.buttonStyle(.link)
                 }
-                if snapshot.targets.isEmpty { Text("没有登记的原生会话。").foregroundStyle(.secondary) }
+                if snapshot.targets.isEmpty { Text("没有登记的原生会话。").foregroundStyle(PalmhelmTheme.secondaryText) }
                 if !groups.recommended.isEmpty {
-                    Text(IssueTaskCopy.recommendedTitle).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(IssueTaskCopy.recommendedTitle).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText)
                     ForEach(groups.recommended) { row in targetRow(row) }
                     if !groups.others.isEmpty {
-                        Text(IssueTaskCopy.otherSessionsTitle).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(IssueTaskCopy.otherSessionsTitle).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                 }
                 ForEach(groups.others) { row in targetRow(row) }
@@ -374,7 +374,7 @@ struct IssueTaskSheet: View {
         if let fault = targetFault {
             let n = IssueTaskCopy.notice(fault, surface: .mac, canManageSources: options?.github.canManageSources == true)
             Text(n.title).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.warn)
-            if !n.detail.isEmpty { Text(n.detail).font(.caption).foregroundStyle(.secondary) }
+            if !n.detail.isEmpty { Text(n.detail).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
             Button(String(localized: "重试")) { Task { await loadTargetOptions() } }
                 .disabled(busy || targetLoading)
         } else if targetLoading {
@@ -398,15 +398,15 @@ struct IssueTaskSheet: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
-                    if let detail = row.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                    if let detail = row.detail { Text(detail).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                     if !row.reasons.isEmpty {
                         Text(row.reasons.map(Self.reasonText).joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     if !t.usable, let reason = t.reason {
-                        Text(IssueTaskRules.targetReasonCopy(reason)).font(.caption).foregroundStyle(.secondary)
+                        Text(IssueTaskRules.targetReasonCopy(reason)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
-                    if let blocked = row.blockedReason { Text(blocked).font(.caption).foregroundStyle(.secondary) }
+                    if let blocked = row.blockedReason { Text(blocked).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                 }
                 Spacer()
                 if draft.targetId == t.targetId { Image(systemName: "checkmark").accessibilityHidden(true) }
@@ -577,18 +577,18 @@ struct IssueTaskSheet: View {
     @ViewBuilder private func historyView(_ o: IssueTaskOptions) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(IssueTaskHistoryCopy.historyTitle).font(.subheadline.weight(.semibold))
-            Text(IssueTaskHistoryCopy.deviceWindowNote).font(.caption).foregroundStyle(.secondary)
+            Text(IssueTaskHistoryCopy.deviceWindowNote).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             ForEach(historyModel.pager.items) { item in historyRow(item, o) }
             switch historyModel.pager.phase {
             case .loading:
-                Text(IssueTaskHistoryCopy.loadingMoreRecords).font(.caption).foregroundStyle(.secondary)
+                Text(IssueTaskHistoryCopy.loadingMoreRecords).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             case .failed:
                 Button(String(localized: "重试")) { Task { if let t = historyModel.ticket { await historyModel.retry(for: t) } } }
             case .idle:
                 EmptyView()
             case .end, .capped:
                 if historyModel.pager.items.isEmpty {
-                    Text(IssueTaskHistoryCopy.noDispatchesInLast30Days).font(.caption).foregroundStyle(.secondary)
+                    Text(IssueTaskHistoryCopy.noDispatchesInLast30Days).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
             }
             if historyModel.pager.phase == .idle, let t = historyModel.ticket, !historyModel.pager.items.isEmpty {
@@ -609,15 +609,15 @@ struct IssueTaskSheet: View {
                 Text(IssueTaskHistoryCopy.manualTask).font(.caption.weight(.semibold))
             case .github:
                 Text(IssueTaskHistoryCopy.title(item, sources: o.sources)).font(.caption.weight(.semibold))
-                if let target = IssueTaskHistoryCopy.target(item, options: o) { Text(target).font(.caption).foregroundStyle(.secondary) }
-                if let note = IssueTaskHistoryCopy.releasedNote(item) { Text(note).font(.caption).foregroundStyle(.secondary) }
+                if let target = IssueTaskHistoryCopy.target(item, options: o) { Text(target).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
+                if let note = IssueTaskHistoryCopy.releasedNote(item) { Text(note).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                 if redispatchAllowed(item, o) {
                     Button(IssueTaskHistoryCopy.dispatchAgain) { redispatch(item, o) }.buttonStyle(.link)
                 }
             case .unknown:
                 EmptyView()
             }
-            Text("\(when) · \(IssueTaskHistoryCopy.stateLabel(item))").font(.caption).foregroundStyle(.secondary)
+            Text("\(when) · \(IssueTaskHistoryCopy.stateLabel(item))").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
     }
 
@@ -780,7 +780,7 @@ struct IssueTaskSheet: View {
                 if o.sources.isEmpty, IssueTaskRules.githubAvailable(o) { emptySourceLinkEntry(o) }
                 manualSource
             } else {
-                Text("手工需求只能由可控设备填写；此设备只读。").font(.caption).foregroundStyle(.secondary)
+                Text("手工需求只能由可控设备填写；此设备只读。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
         }
     }
@@ -875,21 +875,21 @@ struct IssueTaskSheet: View {
                 Toggle(IssueTaskCopy.recentlyUpdated, isOn: filterFlag(\IssueTaskFilter.recentlyUpdated))
             }
             if !browser.canUseMeFilters && !browser.browse.pager.items.isEmpty {
-                Text(IssueTaskCopy.viewerUnknownNotice).font(.caption).foregroundStyle(.secondary)
+                Text(IssueTaskCopy.viewerUnknownNotice).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             if !counts.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(counts, id: \.label.name) { c in
                         let key = c.label.name.lowercased()
                         Button("\(c.label.name) \(c.count)") { browser.toggleLabel(key) }
-                            .buttonStyle(.bordered)
+                            .palmhelmButtonStyle(.secondary)
                             .tint(browser.browseFilter.labels.contains(key) ? .accentColor : .secondary)
                     }
                 }
             }
             if browser.browse.pager.key != nil {
                 Text(IssueTaskCopy.loadedCount(loaded: browser.browse.pager.items.count, matched: items.count))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             LazyVStack(alignment: .leading, spacing: 8) {
                 ForEach(items) { item in
@@ -943,7 +943,7 @@ struct IssueTaskSheet: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("#\(item.number) \(item.displayTitle)").lineLimit(2)
             Text(item.isClosed ? String(localized: "已关闭 · 更新于 \(item.updatedAt.prefix(10))") : String(localized: "开放 · 更新于 \(item.updatedAt.prefix(10))"))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(4)
@@ -955,18 +955,18 @@ struct IssueTaskSheet: View {
     @ViewBuilder private func pagerFooter(_ o: IssueTaskOptions) -> some View {
         switch browser.browse.pager.phase {
         case .loading:
-            Text(IssueTaskCopy.loadingMore).font(.caption).foregroundStyle(.secondary)
+            Text(IssueTaskCopy.loadingMore).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         case .idle:
             Button(String(localized: "加载更多（第 \(browser.browse.pager.pagesLoaded + 1) 页，最多 5 页）")) { Task { await browser.loadMore() } }
         case .failed:
             // 恢复按钮只在列表底部的故障槽里出现一次（见 shownFault），这里只说明已加载内容仍在。
             Text(IssueTaskCopy.pageFailed(page: browser.browse.pager.pagesLoaded + 1, loaded: browser.browse.pager.items.count))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         case .capped:
-            Text(IssueTaskCopy.capped(browser.browse.pager.items.count)).font(.caption).foregroundStyle(.secondary)
+            Text(IssueTaskCopy.capped(browser.browse.pager.items.count)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         case .end:
             Text(browser.browseState == .open ? IssueTaskCopy.allOpenLoaded(browser.browse.pager.items.count) : IssueTaskCopy.allClosedLoaded(browser.browse.pager.items.count))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
     }
 
@@ -1014,7 +1014,7 @@ struct IssueTaskSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(n.title).font(.caption.weight(.semibold))
                 .accessibilityFocused($noticeFocused)
-            if !n.detail.isEmpty { Text(n.detail).font(.caption).foregroundStyle(.secondary) }
+            if !n.detail.isEmpty { Text(n.detail).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
             if let command = n.command {
                 Text(command).font(.caption.monospaced()).textSelection(.enabled)
                 Button(IssueTaskCopy.copyCommandTitle) {
@@ -1056,7 +1056,7 @@ struct IssueTaskSheet: View {
                     .disabled(claimBusy)
                 }
             }
-            .buttonStyle(.bordered)
+            .palmhelmButtonStyle(.secondary)
             .confirmationDialog(IssueTaskClaimCopy.releaseConfirmTitle, isPresented: Binding(get: { releaseFrozen != nil }, set: { if !$0 { releaseFrozen = nil } })) {
                 Button(String(localized: "释放领取"), role: .destructive) {
                     let frozen = releaseFrozen
@@ -1148,9 +1148,9 @@ struct IssueTaskSheet: View {
         case .unsupported:
             EmptyView()
         case .historyUnknown:
-            Text(IssueTaskClaimCopy.historyUnknown).font(.caption).foregroundStyle(.secondary)
+            Text(IssueTaskClaimCopy.historyUnknown).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         case .unclaimed:
-            Text(IssueTaskClaimCopy.unclaimed).font(.caption).foregroundStyle(.secondary)
+            Text(IssueTaskClaimCopy.unclaimed).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             // G4：只用已加载的本设备历史行判断在途或结果未明（不发新查询）。
             if IssueReopenNoteRule.shouldShow(issueOpen: !d.isClosed, card: card, items: historyRowsForEvidence(o),
                                               sourceId: identity.key.sourceId, number: identity.key.number) {
@@ -1161,15 +1161,15 @@ struct IssueTaskSheet: View {
             let nameOptions: IssueTaskOptions? = (claim.state == .holding || claim.state == .needsCheck) ? o : nil
             VStack(alignment: .leading, spacing: 2) {
                 Text(IssueTaskClaimCopy.stateLabel(claim.state)).font(.caption.weight(.semibold))
-                Text(IssueTaskClaimCopy.claimedLine(claim, options: nameOptions)).font(.caption).foregroundStyle(.secondary)
+                Text(IssueTaskClaimCopy.claimedLine(claim, options: nameOptions)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 if let checked = IssueTaskClaimCopy.checkedLine(claim.lastCheckedAt) {
-                    Text(checked).font(.caption).foregroundStyle(.secondary)
+                    Text(checked).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
                 // 已关闭时只说明事实：不从 isClosed 推断已释放（G3），释放以核对结果为准。
                 // E5：已关闭时可控优先「核对领取」（closedOnGitHub），只读只说明事实（closedReadOnly）。
                 if d.isClosed {
                     Text(session.canControl ? IssueTaskClaimCopy.closedOnGitHub : IssueTaskClaimCopy.closedReadOnly)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
                 claimActions(card: card, d, o, identity, claim: claim)
             }
@@ -1191,14 +1191,14 @@ struct IssueTaskSheet: View {
                 }
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(PalmhelmTheme.secondaryText)
             .accessibilityElement(children: .combine)
             if let labels = d.labels, !labels.isEmpty {
-                Text(labels.map(\.name).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                Text(labels.map(\.name).joined(separator: " · ")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             claimCard(d, o, identity)
             if let n = claimNotice, n.epoch == session.connectionEpoch, n.key == identity.key, n.sourcesRevision == session.issueSourcesRevision {
-                Text(n.text).font(.caption).foregroundStyle(.secondary)
+                Text(n.text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             if o.github.readV2 {
                 Picker(String(localized: "内容"), selection: $commentsShown) {
@@ -1214,7 +1214,7 @@ struct IssueTaskSheet: View {
             }
             if session.canControl {
                 Button(String(localized: "使用这条 Issue")) { useIssue(d, from: identity) }
-                    .buttonStyle(.borderedProminent)
+                    .palmhelmButtonStyle(.primary)
             }
         }
         .onChange(of: browser.comments.items) { _, _ in reconcileCurrentDetail() }
@@ -1288,7 +1288,7 @@ struct IssueTaskSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     // 可勾选时作者与日期已在开关标签里读出一次，这里不再重复（读屏去重）。
                     if !canEditComments(identity) {
-                        Text("\(c.author) · \(c.createdAt.prefix(10))").font(.caption).foregroundStyle(.secondary)
+                        Text("\(c.author) · \(c.createdAt.prefix(10))").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     Text(c.displayBody).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(c.attachments, id: \.url) { a in
@@ -1298,13 +1298,13 @@ struct IssueTaskSheet: View {
                             }
                             .buttonStyle(.link)
                         } else {
-                            Text(String(localized: "附件链接不可用")).font(.caption).foregroundStyle(.secondary)
+                            Text(String(localized: "附件链接不可用")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                         }
                     }
                 }
             }
             if browser.commentsChanged {
-                Text(IssueTaskCopy.commentsChanged).font(.caption).foregroundStyle(.secondary)
+                Text(IssueTaskCopy.commentsChanged).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 Button(String(localized: "重新加载")) { Task { await browser.loadComments(.first, for: identity) } }
             } else {
                 switch browser.comments.phase {
@@ -1316,17 +1316,17 @@ struct IssueTaskSheet: View {
                         }
                     }
                 case .loading:
-                    Text(IssueTaskCopy.loadingMore).font(.caption).foregroundStyle(.secondary)
+                    Text(IssueTaskCopy.loadingMore).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 case let .failed(fault):
                     // 评论临时失败：保留已加载条目，Retry 只重放原 cursor（指南 §2）。
                     let n = IssueTaskCopy.notice(fault, surface: .mac, canManageSources: o.github.canManageSources == true)
-                    Text(n.title).font(.caption).foregroundStyle(.secondary)
+                    Text(n.title).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     Button(IssueTaskCopy.actionTitle(.retry) ?? "") { Task { await browser.loadComments(.retry, for: identity) } }
                 case .end:
                     Text(browser.comments.items.isEmpty ? IssueTaskCopy.commentsEmpty : IssueTaskCopy.commentsAllShown(browser.comments.items.count))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 case .capped:
-                    Text(IssueTaskCopy.commentsPartial(browser.comments.items.count)).font(.caption).foregroundStyle(.secondary)
+                    Text(IssueTaskCopy.commentsPartial(browser.comments.items.count)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
             }
         }
@@ -1373,7 +1373,7 @@ struct IssueTaskSheet: View {
             if !draft.referenceUrl.isEmpty, !IssueTaskRules.validReferenceURL(draft.referenceUrl) {
                 Text("参考链接需要是 https://github.com/owner/repo/issues/编号 的形式。").font(.caption).foregroundStyle(.red)
             }
-            Text("标为用户提供，不会被当成已读取的 Issue。").font(.caption).foregroundStyle(.secondary)
+            Text("标为用户提供，不会被当成已读取的 Issue。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             if session.canControl {
                 Button("选择会话") { enterTargetStep() }
                     .disabled(!IssueTaskRules.manualValid(title: draft.title, description: draft.description) || busy || pending != nil)
@@ -1440,7 +1440,7 @@ struct IssueTaskSheet: View {
                     ForEach(available, id: \.self) { intent in Text(IssueTaskDispatchCopy.intentName(intent)).tag(intent) }
                 }
                 .pickerStyle(.segmented)
-                Text(IssueTaskDispatchCopy.intentSummary(draft.intent)).font(.caption).foregroundStyle(.secondary)
+                Text(IssueTaskDispatchCopy.intentSummary(draft.intent)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 Button(IssueTaskDispatchCopy.applySuggestion) { applyIntentSuggestion() }
                     .disabled(!session.canControl || pending != nil || busy || isChecking)
             }
@@ -1481,7 +1481,7 @@ struct IssueTaskSheet: View {
                         clearLostFrozen = (k, fp, session.connectionEpoch)
                     }
                 }
-                    .buttonStyle(.bordered)
+                    .palmhelmButtonStyle(.secondary)
                     .disabled(busy)
                     .confirmationDialog(IssuePendingCopy.clearLostWarning, isPresented: Binding(get: { clearLostFrozen != nil }, set: { if !$0 { clearLostFrozen = nil } })) {
                         Button(String(localized: "清除这条记录"), role: .destructive) {
@@ -1492,8 +1492,8 @@ struct IssueTaskSheet: View {
             } else if let pending {
                 // 结果未知：只能原样重投核对；只有最近一次确定答复后才显示「放弃」（M5 R1/W3）。
                 // 不显示 summary（M5 R1）：只给 Kit 的固定说明。
-                Text(IssueTaskDispatchCopy.pendingTitle).font(.caption).foregroundStyle(.secondary)
-                Text(IssueTaskDispatchCopy.resubmitNote).font(.caption).foregroundStyle(.secondary)
+                Text(IssueTaskDispatchCopy.pendingTitle).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                Text(IssueTaskDispatchCopy.resubmitNote).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 HStack {
                     if pending.record.canDiscard {
                         Button("放弃", role: .destructive) {
@@ -1507,7 +1507,7 @@ struct IssueTaskSheet: View {
                     Spacer()
                     // 显式点击才重投（不绑定 Return）；忙时禁用。
                     Button("重新核对") { startReplay(pending) }
-                        .buttonStyle(.borderedProminent)
+                        .palmhelmButtonStyle(.primary)
                         .disabled(session.issueTaskBlocker() != nil)
                 }
             }
@@ -1518,17 +1518,17 @@ struct IssueTaskSheet: View {
     private var previewSection: some View {
         group(String(localized: "预览确认"), footer: nil, stage: .review) {
             if let blocker = session.issueTaskBlocker() {
-                Text(blocker).foregroundStyle(.secondary).accessibilityLabel("暂不能派发：\(blocker)")
+                Text(blocker).foregroundStyle(PalmhelmTheme.secondaryText).accessibilityLabel("暂不能派发：\(blocker)")
             }
             if submitCoordinator.slotState == .noIdentity {
                 // 没有已认证的 Bridge 或设备：不读不写任何槽（O1-117 L4）。
-                Text(IssuePendingCopy.noIdentity).font(.caption).foregroundStyle(.secondary)
+                Text(IssuePendingCopy.noIdentity).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             } else if submitCoordinator.slotState == .unreadable || submitCoordinator.slotState == .lost || pending != nil {
                 // 待核对、不可读、绑定不符的恢复动作已在根页（slotRecoverySection）；这里不重复渲染。
             } else if let preview = draft.preview {
                 Text(preview.text).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel("待发送内容：\(preview.text)")
-                Text("服务端按固定模板生成；确认后会话忙时排队，空闲后发送。").font(.caption).foregroundStyle(.secondary)
+                Text("服务端按固定模板生成；确认后会话忙时排队，空闲后发送。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 HStack {
                     Button("重新预览") { Task { await makePreview() } }
                         .disabled(session.issueTaskBlocker() != nil)
@@ -1536,7 +1536,7 @@ struct IssueTaskSheet: View {
                     // 确认只在 ⌘↩ 或点击时发起；Return 不再等同于发送。
                     Button("确认并发送") { startConfirm() }
                         .keyboardShortcut(.return, modifiers: [.command])
-                        .buttonStyle(.borderedProminent)
+                        .palmhelmButtonStyle(.primary)
                         .disabled(!canActOnDraft)
                 }
             } else {
@@ -1544,10 +1544,10 @@ struct IssueTaskSheet: View {
                 if let field = draft.expiredBy {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(IssueTaskDispatchCopy.expiredTitle).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.warn)
-                        Text(IssueTaskDispatchCopy.expiredText(field)).font(.caption).foregroundStyle(.secondary)
+                        Text(IssueTaskDispatchCopy.expiredText(field)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                 }
-                if draft.templateNeedsNewerBridge { Text(IssueTaskRules.templateUpgradeCopy).font(.caption).foregroundStyle(.secondary) }
+                if draft.templateNeedsNewerBridge { Text(IssueTaskRules.templateUpgradeCopy).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                 Button("预览待发内容") { Task { await makePreview() } }
                     .disabled(!draft.readyForPreview || session.issueTaskBlocker() != nil || busy)
             }
@@ -1564,10 +1564,10 @@ struct IssueTaskSheet: View {
             // 410（M4 R4）：已受理但没有 eventKey，无法定位任务，不给「查看任务」；原会话仍可用时给「打开会话」。
             if r.eventKey.isEmpty {
                 Text(IssueTaskRules.errorCopy(.refused(code: "receipt_expired", recovery: .none)))
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(PalmhelmTheme.secondaryText)
             } else {
                 Text("任务已进入会话队列。Palmhelm 只读 GitHub，这次不会修改 Issue。")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             let threadUsable = (targetOptions ?? options)?.targets.contains { $0.targetId == r.targetId && $0.usable } == true
             HStack {
@@ -1579,10 +1579,10 @@ struct IssueTaskSheet: View {
                 Spacer()
                 if !r.eventKey.isEmpty {
                     Button("查看任务") { onViewTask(r); dismiss() }
-                        .buttonStyle(.borderedProminent)
+                        .palmhelmButtonStyle(.primary)
                 } else if threadUsable {
                     Button("打开会话") { session.openThread(r.targetId); dismiss() }
-                        .buttonStyle(.borderedProminent)
+                        .palmhelmButtonStyle(.primary)
                 }
             }
         }
@@ -1620,7 +1620,7 @@ struct IssueTaskSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             stageTitle(title, stage)
             content()
-            if let footer { Text(footer).font(.caption).foregroundStyle(.secondary) }
+            if let footer { Text(footer).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -1786,7 +1786,7 @@ struct IssueTaskSheet: View {
     @ViewBuilder private func linkNoteView(_ o: IssueTaskOptions) -> some View {
         let current = unallowedLocation(o)
         if let loc = committedUnallowed, loc == current {
-            Text(IssueTaskCopy.notAllowed(repo: loc.repo)).font(.caption).foregroundStyle(.secondary)
+            Text(IssueTaskCopy.notAllowed(repo: loc.repo)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             // 按控制器已验证的写入范围显示；点击时 presentAllowRepo 仍复核。
             if Self.offersAllowRepo(committed: committedUnallowed, current: current,
                                     hasWriteScope: sourcesController?.writeScope != nil) {
@@ -1794,7 +1794,7 @@ struct IssueTaskSheet: View {
                     .buttonStyle(.link)
             }
         } else if let note = browser.linkNote {
-            Text(note).font(.caption).foregroundStyle(.secondary)
+            Text(note).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
     }
 

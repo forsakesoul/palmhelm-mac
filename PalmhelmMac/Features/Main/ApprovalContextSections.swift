@@ -37,7 +37,7 @@ struct ApprovalContextSections: View {
                         VStack(alignment: .leading, spacing: 2) {
                             // 相对时间只在这个小叶子里按分钟刷新，不让整张卡随时钟重画。
                             TimelineView(.periodic(from: .now, by: 60)) { ctx in
-                                Text(ApprovalContextCopy.promptLine(p, now: ctx.date)).font(.caption2).foregroundStyle(.secondary)
+                                Text(ApprovalContextCopy.promptLine(p, now: ctx.date)).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                             }
                             Text(p.textDisplayed).font(.body).textSelection(.enabled)
                         }
@@ -79,11 +79,11 @@ struct ApprovalContextSections: View {
 
     private func changeBlock(_ c: ApprovalChange) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(ApprovalContextCopy.changeHeader(c, toolName: approval.toolName)).font(.caption2).foregroundStyle(.secondary)
+            Text(ApprovalContextCopy.changeHeader(c, toolName: approval.toolName)).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                 .padding(.horizontal, 10).padding(.vertical, 6)
             Divider()
             if c.hidden == true {
-                Text(c.pathDisplayed).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).padding(10)
+                Text(c.pathDisplayed).font(.system(.caption, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText).padding(10)
             } else {
                 ForEach(Array(c.hunks.enumerated()), id: \.offset) { i, h in
                     if i > 0 { Divider().padding(.vertical, 2) }
@@ -93,7 +93,7 @@ struct ApprovalContextSections: View {
             }
             if c.truncated {
                 Divider()
-                Text(ApprovalContextCopy.changeTruncated).font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.vertical, 6)
+                Text(ApprovalContextCopy.changeTruncated).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 10).padding(.vertical, 6)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

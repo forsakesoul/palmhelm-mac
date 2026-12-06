@@ -15,9 +15,11 @@ struct SendControls: View {
     /// 直达线程：立即发送三态（nil 隐藏、false 灰显带原因、true 可选）；只来自目标自己的 nativeSendNow。
     var nativeSendNow: Bool? = nil
     var queueDeadline = false
-    var onDeadline: ((Int) -> Void)? = nil
+    /// 默认排队期限生效：↩ 与勾都挂在「1 小时内开始」上（#254 C）。
+    var defaultDeadline = false
     let onPrimary: () -> Void
-    let onChoose: (SendMode) -> Void
+    /// 下拉选中的整个方式：「一直等待」与默认期限要区分，所以回传 SendMenuChoice 而不是 mode。
+    let onChoose: (SendMenuChoice) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
@@ -26,8 +28,8 @@ struct SendControls: View {
             if menuShown {
                 Menu {
                     ForEach(SendTimingRules.menu(steer: steer, direct: direct, nativeSteer: nativeSteer, nativeSendNow: nativeSendNow, queueDeadline: queueDeadline), id: \.choice) { item in
-                        Button(Self.title(item, direct: direct)) {
-                            if let ttl = item.choice.queueTTLSeconds { onDeadline?(ttl) } else { onChoose(item.choice.mode) }
+                        Button(Self.title(item, direct: direct, defaultDeadline: defaultDeadline)) {
+                            onChoose(item.choice)
                         }
                         .disabled(!item.enabled || !canSubmit)
                         .help(item.disabledReason ?? "")
@@ -40,8 +42,11 @@ struct SendControls: View {
 
     /// 灰掉的项写明原因（不只靠悬停提示）。
     /// 直达菜单不写 ⌘↩：⌘↩ 对直达只是普通排队（立即插入只从菜单显式选择）。
-    static func title(_ item: SendMenuItem, direct: Bool = false) -> String {
-        let base = item.choice == .steerNow ? (direct ? String(localized: "立即插入当前回合") : String(localized: "立即插入当前回合 ⌘↩")) : (item.choice == .queueAfterTurn ? String(localized: "本轮结束后发送 ↩") : item.choice.title)
+    static func title(_ item: SendMenuItem, direct: Bool = false, defaultDeadline: Bool = false) -> String {
+        let base = item.choice == .steerNow ? (direct ? String(localized: "立即插入当前回合") : String(localized: "立即插入当前回合 ⌘↩"))
+            : item.choice == .queueAfterTurn ? (defaultDeadline ? String(localized: "本轮结束后发送") : String(localized: "本轮结束后发送 ↩"))
+            : item.choice == .queueOneHour && defaultDeadline ? String(localized: "1 小时内开始 ↩")
+            : item.choice.title
         guard !item.enabled, let reason = item.disabledReason else { return base }
         return "\(base) — \(reason)"
     }
@@ -52,11 +57,11 @@ struct SendControls: View {
 enum QueuedTone: Equatable {
     case queued, merged, muted
 
-    var color: Color {
+    var color: AnyShapeStyle {
         switch self {
-        case .queued: PalmhelmTheme.warn
-        case .merged: PalmhelmTheme.ok
-        case .muted: .secondary
+        case .queued: AnyShapeStyle(PalmhelmTheme.warn)
+        case .merged: AnyShapeStyle(PalmhelmTheme.ok)
+        case .muted: PalmhelmTheme.secondaryColorText
         }
     }
 
@@ -91,7 +96,7 @@ struct QueuedStatusView: View {
                 button(.promote, onPromote)
                 button(.promoteSendNow, onPromoteSendNow)
             }
-            if let note { Text(note).font(.caption2).foregroundStyle(.secondary) }
+            if let note { Text(note).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
         }
     }
 
@@ -118,9 +123,9 @@ struct QueueCardLine: View {
 
     var body: some View {
         VStack(alignment: alignment, spacing: 1) {
-            Text(card.title).font(.caption2).foregroundStyle(card.uncertain ? PalmhelmTheme.warn : .secondary)
-            if let detail = card.detail { Text(detail).font(.caption2).foregroundStyle(.secondary) }
-            if let deadline = card.deadlineText { Text(deadline).font(.caption2).foregroundStyle(.secondary) } // 服务端期限（Kit 文案）；不按本地时钟改状态
+            Text(card.title).font(.caption2).foregroundStyle(card.uncertain ? AnyShapeStyle(PalmhelmTheme.warn) : PalmhelmTheme.secondaryColorText)
+            if let detail = card.detail { Text(detail).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
+            if let deadline = card.deadlineText { Text(deadline).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) } // 服务端期限（Kit 文案）；不按本地时钟改状态
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("消息状态：" + [card.title, card.detail, card.deadlineText].compactMap { $0 }.joined(separator: "，"))
@@ -147,7 +152,7 @@ enum QueueCardCoverage {
 struct SystemReceiptLine: View {
     let summary: String
     var body: some View {
-        Text("Palmhelm · \(summary)").font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity).multilineTextAlignment(.center).textSelection(.enabled)
+        Text("Palmhelm · \(summary)").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).frame(maxWidth: .infinity).multilineTextAlignment(.center).textSelection(.enabled)
     }
 }
 
@@ -158,7 +163,7 @@ struct WithdrawnOfferBanner: View {
     let onDismiss: () -> Void
     var body: some View {
         HStack(spacing: 8) {
-            Text("刚撤回的消息还没放回输入框：输入框已有内容，没有覆盖。").font(.caption).foregroundStyle(.secondary)
+            Text("刚撤回的消息还没放回输入框：输入框已有内容，没有覆盖。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             Button("放回输入框（替换当前内容）", action: onReplace).buttonStyle(.link).font(.caption).disabled(!canReplace)
             Button("忽略", action: onDismiss).buttonStyle(.link).font(.caption)
             Spacer()

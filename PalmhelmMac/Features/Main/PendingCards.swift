@@ -20,7 +20,7 @@ struct PendingCard: View {
 private struct PendingCardShell<Reading: View, Actions: View>: View {
     @Environment(MacSession.self) private var session
     let approval: ApprovalView
-    let status: (text: String, tone: Color)
+    let status: (text: String, tone: AnyShapeStyle)
     @ViewBuilder let reading: Reading
     @ViewBuilder let actions: Actions
 
@@ -54,8 +54,8 @@ private struct MacActionRow<Content: View>: View {
 }
 
 /// 只读、推测归属等共用的状态行。
-@MainActor private func readOnlyStatus(_ session: MacSession) -> (text: String, tone: Color)? {
-    session.canControl ? nil : (String(localized: "这台 Mac 当前是只读：可以查看，处理请到可控设备"), PalmhelmTheme.warn)
+@MainActor private func readOnlyStatus(_ session: MacSession) -> (text: String, tone: AnyShapeStyle)? {
+    session.canControl ? nil : (String(localized: "这台 Mac 当前是只读：可以查看，处理请到可控设备"), AnyShapeStyle(PalmhelmTheme.warn))
 }
 
 // MARK: 审批卡
@@ -78,7 +78,7 @@ struct ApprovalCard: View {
     var body: some View {
         PendingCardShell(approval: approval, status: status) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(ApprovalText.actionTitle(toolName: approval.toolName)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(ApprovalText.actionTitle(toolName: approval.toolName)).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText)
                 Text(approval.summaryDisplayed + (approval.truncated ? "…" : "")).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(PalmhelmTheme.card2, in: RoundedRectangle(cornerRadius: 8))
                 ApprovalContextSections(approval: approval) // 起因 / 改动（2b）
@@ -88,18 +88,18 @@ struct ApprovalCard: View {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(rules) { o in
                                 Text(ApprovalText.optionLabel(o)).font(.caption.weight(.semibold))
-                                if let d = ApprovalText.optionDetail(o) { Text(d).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled) }
-                                if let why = ApprovalText.optionDisabledReason(o) { Text(why).font(.caption2).foregroundStyle(.secondary) }
+                                if let d = ApprovalText.optionDetail(o) { Text(d).font(.system(.caption2, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText).textSelection(.enabled) }
+                                if let why = ApprovalText.optionDisabledReason(o) { Text(why).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
                             }
                         }
-                    } label: { Text("agent 建议记住 \(rules.count) 条规则（本期只允许一次）").font(.caption).foregroundStyle(.secondary) }
+                    } label: { Text("agent 建议记住 \(rules.count) 条规则（本期只允许一次）").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                 }
                 // 未知类型的选项：只读显示服务端原文，没有动作，也不计入“记住规则”。
                 ForEach(options.unknown) { o in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ApprovalText.optionLabel(o)).font(.caption.weight(.semibold))
-                        if let d = ApprovalText.optionDetail(o) { Text(d).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled) }
-                        if let why = ApprovalText.optionDisabledReason(o) { Text(why).font(.caption2).foregroundStyle(.secondary) }
+                        if let d = ApprovalText.optionDetail(o) { Text(d).font(.system(.caption2, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText).textSelection(.enabled) }
+                        if let why = ApprovalText.optionDisabledReason(o) { Text(why).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -113,7 +113,7 @@ struct ApprovalCard: View {
                 if denying {
                     VStack(alignment: .leading, spacing: 6) {
                         TextField("告诉 agent 换个做法（可选）", text: reasonBinding, axis: .vertical).lineLimit(1...3).textFieldStyle(.roundedBorder)
-                        Text("\(reason.utf16.count)/\(ApprovalMessage.maxUTF16)").font(.caption2).foregroundStyle(ApprovalMessage.isTooLong(reason) ? PalmhelmTheme.bad : .secondary)
+                        Text("\(reason.utf16.count)/\(ApprovalMessage.maxUTF16)").font(.caption2).foregroundStyle(ApprovalMessage.isTooLong(reason) ? AnyShapeStyle(PalmhelmTheme.bad) : PalmhelmTheme.secondaryColorText)
                         MacActionRow {
                             Button("取消") { denying = false; session.setReason("", approval, .approvalDeny) }
                             Button("确认拒绝") { decide(.deny, message: reason) }.buttonStyle(PalmhelmProminentButtonStyle(fill: PalmhelmTheme.bad, label: Color(light: 0xFFFFFF, dark: 0x3A0B08))).disabled(ApprovalMessage.isTooLong(reason) || !session.canControl || !open)
@@ -136,10 +136,10 @@ struct ApprovalCard: View {
         }
     }
 
-    private var status: (text: String, tone: Color) {
-        if busy { return (String(localized: "提交中…"), .secondary) }
+    private var status: (text: String, tone: AnyShapeStyle) {
+        if busy { return (String(localized: "提交中…"), PalmhelmTheme.secondaryColorText) }
         if let r = readOnlyStatus(session) { return r }
-        return (String(localized: "超时自动交回终端 · 本期只允许一次，不记住规则"), .secondary)
+        return (String(localized: "超时自动交回终端 · 本期只允许一次，不记住规则"), PalmhelmTheme.secondaryColorText)
     }
 
     private func decide(_ d: ApprovalDecision, message: String? = nil) { denying = false; Task { await session.decide(approval, d, message: message) } } // 失败时理由保留（卡撤下后由 Session 清草稿）
@@ -165,7 +165,7 @@ struct MacQuestionCard: View {
         PendingCardShell(approval: approval, status: status) {
             if let draft {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(count > 1 ? String(localized: "\(count) 个问题要你回答") : String(localized: "有个问题要你回答")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(count > 1 ? String(localized: "\(count) 个问题要你回答") : String(localized: "有个问题要你回答")).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText)
                     ForEach(Array(draft.questions.enumerated()), id: \.offset) { qi, q in
                         if draft.questions.count == 1 || qi == focus { question(qi, q) } else { summary(qi, q, draft) }
                     }
@@ -202,14 +202,14 @@ struct MacQuestionCard: View {
         }
     }
 
-    private var status: (text: String, tone: Color) {
-        if let note { return (note.text, PalmhelmTheme.warn) }
+    private var status: (text: String, tone: AnyShapeStyle) {
+        if let note { return (note.text, AnyShapeStyle(PalmhelmTheme.warn)) }
         if let r = readOnlyStatus(session) { return r }
-        guard let draft else { return (String(localized: "不答会在倒计时结束后交回终端"), .secondary) }
-        if draft.tooLong { return (String(localized: "自己写的答案超过 \(ApprovalMessage.maxUTF16) 字，请缩短"), PalmhelmTheme.bad) }
+        guard let draft else { return (String(localized: "不答会在倒计时结束后交回终端"), PalmhelmTheme.secondaryColorText) }
+        if draft.tooLong { return (String(localized: "自己写的答案超过 \(ApprovalMessage.maxUTF16) 字，请缩短"), AnyShapeStyle(PalmhelmTheme.bad)) }
         let done = draft.questions.indices.filter(draft.isAnswered).count
-        if draft.questions.count > 1, done < draft.questions.count { return (String(localized: "已答 \(done)/\(draft.questions.count) · 还差 \(draft.questions.count - done) 题"), .secondary) }
-        return (String(localized: "不答会在倒计时结束后交回终端"), .secondary)
+        if draft.questions.count > 1, done < draft.questions.count { return (String(localized: "已答 \(done)/\(draft.questions.count) · 还差 \(draft.questions.count - done) 题"), PalmhelmTheme.secondaryColorText) }
+        return (String(localized: "不答会在倒计时结束后交回终端"), PalmhelmTheme.secondaryColorText)
     }
 
     private func load() async {
@@ -228,9 +228,9 @@ struct MacQuestionCard: View {
         return Button { focus = qi } label: {
             HStack(spacing: 6) {
                 Text(number(qi) + (q.header.isEmpty ? q.questionDisplayed : q.header)).lineLimit(1)
-                if answered { Text(answer).foregroundStyle(.secondary).lineLimit(1) }
+                if answered { Text(answer).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1) }
                 Spacer(minLength: 4)
-                Text(answered ? String(localized: "已答 · 修改") : String(localized: "未答")).font(.caption2).foregroundStyle(answered ? PalmhelmTheme.ok : .secondary)
+                Text(answered ? String(localized: "已答 · 修改") : String(localized: "未答")).font(.caption2).foregroundStyle(answered ? AnyShapeStyle(PalmhelmTheme.ok) : PalmhelmTheme.secondaryColorText)
             }
             .font(.callout).padding(.horizontal, 8).padding(.vertical, 6)
             .background(answered ? PalmhelmTheme.card2.opacity(0.6) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
@@ -247,7 +247,7 @@ struct MacQuestionCard: View {
                     .padding(.horizontal, 5).padding(.vertical, 1).background(purple.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
             }
             Text(q.questionDisplayed).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-            if q.multiSelect { Text("可多选").font(.caption2).foregroundStyle(.secondary) }
+            if q.multiSelect { Text("可多选").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
             ForEach(Array(q.options.enumerated()), id: \.offset) { oi, o in
                 let on = draft?.selected[qi].contains(oi) == true
                 VStack(alignment: .leading, spacing: 4) {
@@ -257,11 +257,11 @@ struct MacQuestionCard: View {
                         if !q.multiSelect, let d = draft, let next = d.questions.indices.first(where: { !d.isAnswered($0) }) { focus = next } // 单选选完转到下一道未答
                     } label: {
                         HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: q.multiSelect ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle")).foregroundStyle(on ? PalmhelmTheme.accent : .secondary)
+                            Image(systemName: q.multiSelect ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle")).foregroundStyle(on ? AnyShapeStyle(PalmhelmTheme.accent) : PalmhelmTheme.secondaryColorText)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(o.labelDisplayed).font(.callout.weight(.medium)).foregroundStyle(o.selectable ? Color.primary : Color.secondary)
-                                if !o.description.isEmpty { Text(o.descriptionDisplayed).font(.caption).foregroundStyle(.secondary) }
-                                if !o.selectable { Text("内容已隐藏，不能选").font(.caption2).foregroundStyle(.secondary) }
+                                Text(o.labelDisplayed).font(.callout.weight(.medium)).foregroundStyle(o.selectable ? AnyShapeStyle(Color.primary) : PalmhelmTheme.secondaryColorText)
+                                if !o.description.isEmpty { Text(o.descriptionDisplayed).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
+                                if !o.selectable { Text("内容已隐藏，不能选").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
                             }
                             Spacer(minLength: 0)
                         }
@@ -321,11 +321,11 @@ struct MacPlanCard: View {
                                 if !expanded && needsExpansion(plan) { LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28) }
                             }
                         }
-                    if truncated { Text("计划太长，只显示了前面一部分；完整内容在终端里").font(.caption2).foregroundStyle(.secondary) }
+                    if truncated { Text("计划太长，只显示了前面一部分；完整内容在终端里").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
                     if needsExpansion(plan) { Button(expanded ? String(localized: "收起") : String(localized: "查看完整计划")) { expanded.toggle() }.buttonStyle(.link).font(.caption) }
                 }
                 .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                if reviseCount > 0 { Text("已打回 \(reviseCount) 次").font(.caption2).foregroundStyle(.secondary) }
+                if reviseCount > 0 { Text("已打回 \(reviseCount) 次").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
             } else if loadFailed {
                 HStack { Text("计划内容没取到").font(.caption).foregroundStyle(PalmhelmTheme.warn); Button("重试") { Task { await load() } }.controlSize(.small) }
             } else {
@@ -337,7 +337,7 @@ struct MacPlanCard: View {
                     Text("修改建议（可选）").font(.caption.weight(.semibold))
                     TextField("比如：第二步写具体点", text: reasonBinding, axis: .vertical).lineLimit(2...4).textFieldStyle(.roundedBorder)
                         .disabled(busy) // 提交中锁住：界面内容与已发出的理由一致（A1-107 F1）
-                    Text("不填会请 agent 自己复查后重新提交").font(.caption2).foregroundStyle(.secondary)
+                    Text("不填会请 agent 自己复查后重新提交").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     MacActionRow {
                         Button("取消") { editing = false } // 不发请求，草稿留着
                         Button(busy ? String(localized: "提交中…") : String(localized: "提交打回")) { submitRevise() }
@@ -373,14 +373,14 @@ struct MacPlanCard: View {
         }
     }
 
-    private var status: (text: String, tone: Color) {
-        if let note { return (note.text, PalmhelmTheme.warn) }
-        if ApprovalMessage.isTooLong(reason) { return (String(localized: "理由超过 \(ApprovalMessage.maxUTF16) 字，请缩短"), PalmhelmTheme.bad) }
+    private var status: (text: String, tone: AnyShapeStyle) {
+        if let note { return (note.text, AnyShapeStyle(PalmhelmTheme.warn)) }
+        if ApprovalMessage.isTooLong(reason) { return (String(localized: "理由超过 \(ApprovalMessage.maxUTF16) 字，请缩短"), AnyShapeStyle(PalmhelmTheme.bad)) }
         if let r = readOnlyStatus(session) { return r }
         switch ApprovalAttribution(rawValue: approval.attribution ?? "") {
-        case .exact: return (String(localized: "计划需在终端批准 · 超时自动交回终端"), .secondary)
-        case .candidate: return (String(localized: "归属是推测的：请在 Herdr 里找到对应终端批准"), .secondary)
-        default: return (String(localized: "没对上登记的窗格：请在 Herdr 里找到对应终端批准"), .secondary)
+        case .exact: return (String(localized: "计划需在终端批准 · 超时自动交回终端"), PalmhelmTheme.secondaryColorText)
+        case .candidate: return (String(localized: "归属是推测的：请在 Herdr 里找到对应终端批准"), PalmhelmTheme.secondaryColorText)
+        default: return (String(localized: "没对上登记的窗格：请在 Herdr 里找到对应终端批准"), PalmhelmTheme.secondaryColorText)
         }
     }
 

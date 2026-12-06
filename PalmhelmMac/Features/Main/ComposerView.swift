@@ -124,7 +124,7 @@ struct ComposerView: View {
                 })
                     .frame(height: height)
                 if draft.isEmpty {
-                    Text(placeholder).foregroundStyle(.secondary).padding(.leading, 5).padding(.top, 4).allowsHitTesting(false)
+                    Text(placeholder).foregroundStyle(PalmhelmTheme.secondaryText).padding(.leading, 5).padding(.top, 4).allowsHitTesting(false)
                 }
             }
         }
