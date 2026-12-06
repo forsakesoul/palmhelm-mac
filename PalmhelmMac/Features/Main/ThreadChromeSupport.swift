@@ -208,7 +208,7 @@ struct MacChromeHeader<Content: View>: View {
         let h = chrome.extent
         content
             .frame(maxWidth: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(PalmhelmTheme.pageBackground)
             .background(GeometryReader { Color.clear.preference(key: MacChromeHeightKey.self, value: $0.size.height) })
             .offset(y: -h * p)
             .opacity(1 - p)

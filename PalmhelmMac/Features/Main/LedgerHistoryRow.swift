@@ -63,7 +63,7 @@ struct TargetHistoryRowView: View {
         let preview = LedgerRowText.preview(item.text)
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text(meta).font(.caption2).foregroundStyle(.secondary)
+                Text(meta).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                 Spacer(minLength: 4)
                 if LedgerRowText.copySource(item.text) != nil {
                     Button(copied ? String(localized: "已复制") : String(localized: "复制"), action: copy)
@@ -75,12 +75,12 @@ struct TargetHistoryRowView: View {
             MarkdownText(text: preview.shown).font(.callout).textSelection(.enabled)
             if preview.isLong {
                 HStack(spacing: 10) {
-                    Text("已折叠").font(.caption2).foregroundStyle(.secondary)
+                    Text("已折叠").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     Button("阅读") { if isCurrent(item) { reading = true } }.controlSize(.small)
                 }
             }
             if let ms = status {
-                if let card = ms.card { QueueCardLine(card: card, alignment: .leading) } else { Text(ms.label).font(.caption2).foregroundStyle(.secondary) }
+                if let card = ms.card { QueueCardLine(card: card, alignment: .leading) } else { Text(ms.label).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
             }
         }
         .contextMenu { Button("复制消息正文", action: copy).disabled(LedgerRowText.copySource(item.text) == nil) }
@@ -131,7 +131,7 @@ struct LedgerTextReader: View {
             HStack {
                 Button { if let n = actions.page(from: i, delta: -1, count: doc.pages.count) { index = n } } label: { Image(systemName: "chevron.left") }.disabled(i == 0).accessibilityLabel("上一页")
                 Spacer()
-                Text("\(i + 1) / \(doc.pages.count)").font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(i + 1) / \(doc.pages.count)").font(.footnote.monospacedDigit()).foregroundStyle(PalmhelmTheme.secondaryText)
                 Spacer()
                 Button { if let n = actions.page(from: i, delta: 1, count: doc.pages.count) { index = n } } label: { Image(systemName: "chevron.right") }.disabled(i >= last).accessibilityLabel("下一页")
             }

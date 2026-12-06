@@ -17,7 +17,7 @@ struct SearchWindow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(PalmhelmTheme.secondaryText)
                 TextField("搜目标，或按回车搜会话内容", text: $text)
                     .textFieldStyle(.plain).font(.title3).focused($focused)
                     .onSubmit { Task { await session.runSearch(text) } }
@@ -31,14 +31,14 @@ struct SearchWindow: View {
             Divider()
             List {
                 Section("目标") {
-                    if targets.isEmpty { Text("没有匹配的目标").foregroundStyle(.secondary) }
+                    if targets.isEmpty { Text("没有匹配的目标").foregroundStyle(PalmhelmTheme.secondaryText) }
                     ForEach(targets) { t in
                         Button { session.openFromSearch(targetId: t.id); close(); openMain() } label: { targetRow(t) }.buttonStyle(.plain)
                     }
                 }
                 Section("记录") { recordsSection }
             }
-        }
+        }.palmhelmPageBackground()
         .frame(width: 560, height: 520)
         .onAppear { focused = true }
         .onExitCommand { close() }
@@ -55,7 +55,7 @@ struct SearchWindow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(ThreadIdentity.title(t)).font(.callout.weight(.medium)).lineLimit(1)
                 Text([ThreadIdentity.line(t), ThreadIdentity.location(t)].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -66,13 +66,13 @@ struct SearchWindow: View {
         if let e = session.searchError {
             Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(PalmhelmTheme.bad)
         } else if let r = session.searchResponse {
-            if r.partial { Label(SearchText.partial, systemImage: "info.circle").foregroundStyle(.secondary) }
+            if r.partial { Label(SearchText.partial, systemImage: "info.circle").foregroundStyle(PalmhelmTheme.secondaryText) }
             if r.results.isEmpty { ContentUnavailableView.search(text: session.searchQuery) }
             ForEach(r.results) { hit in
                 Button { close(); Task { await session.openSearchHit(hit); openMain() } } label: { hitRow(hit) }.buttonStyle(.plain)
             }
         } else {
-            Text("输入至少 2 个字符，按回车搜索会话内容").foregroundStyle(.secondary)
+            Text("输入至少 2 个字符，按回车搜索会话内容").foregroundStyle(PalmhelmTheme.secondaryText)
         }
     }
 
@@ -84,7 +84,7 @@ struct SearchWindow: View {
                 HStack(spacing: 6) {
                     Text(t.map(ThreadIdentity.title) ?? hit.targetId).font(.callout.weight(.medium)).lineLimit(1)
                     Spacer(minLength: 0)
-                    if let ms = hit.t { Text(Date(timeIntervalSince1970: Double(ms) / 1000), style: .relative).font(.caption).foregroundStyle(.secondary) }
+                    if let ms = hit.t { Text(Date(timeIntervalSince1970: Double(ms) / 1000), style: .relative).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                 }
                 Text(SearchText.highlighted(hit: hit)).font(.callout).lineLimit(2)
             }

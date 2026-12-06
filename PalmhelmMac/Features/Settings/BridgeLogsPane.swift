@@ -19,14 +19,14 @@ struct BridgeLogsPane: View {
                 Text(persisted.joined(separator: "\n")).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(PalmhelmTheme.card2, in: RoundedRectangle(cornerRadius: 8))
-            if let note { Text(note.text).font(.caption).foregroundStyle(.secondary) }
+            if let note { Text(note.text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
             Text("本次 App 记录（内存）").font(.subheadline.weight(.semibold))
             ScrollView {
                 Text(engine.logs.joined(separator: "\n")).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 160)
             .background(PalmhelmTheme.card2, in: RoundedRectangle(cornerRadius: 8))
-            Text("日志只含结构化字段，不含消息正文与凭据。").font(.caption).foregroundStyle(.secondary)
+            Text("日志只含结构化字段，不含消息正文与凭据。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
         .padding(16)
         .task {

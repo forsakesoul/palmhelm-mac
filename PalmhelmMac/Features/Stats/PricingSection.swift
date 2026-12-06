@@ -25,10 +25,10 @@ struct PricingSection: View {
         } else {
             Group {
                 if let p = pricing { status(p); refreshRow } else {
-                    Text("价格状态需要连接到较新的 Bridge 才能显示。").font(.caption).foregroundStyle(.secondary)
+                    Text("价格状态需要连接到较新的 Bridge 才能显示。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
                 autoUpdateRow
-                Text("只下载公开价格表，不上传会话；普通网络请求会暴露出口 IP。").font(.caption).foregroundStyle(.secondary)
+                Text("只下载公开价格表，不上传会话；普通网络请求会暴露出口 IP。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
         }
     }
@@ -50,7 +50,7 @@ private struct CompactPricing: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("参考价格").font(.subheadline.weight(.semibold))
             Text("models.dev · \(Self.freshShort(p.freshness)) · \(UsageModel.ms(p.asOfT).formatted(KitL10n.displayStyle(Date.FormatStyle().month().day()))) 获取")
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1)
             Button("价格细节") { showDetails = true }
                 .controlSize(.small).buttonStyle(.borderless)
                 .popover(isPresented: $showDetails, arrowEdge: .leading) { PricingPopoverContent(p: p) }
@@ -89,14 +89,14 @@ struct PricingDetails: View {
             row(String(localized: "自动检查（运行中）"), p.autoUpdate ? String(localized: "开") : String(localized: "关"))
             ForEach(p.cacheLongRules ?? [], id: \.rule) { r in
                 GridRow(alignment: .firstTextBaseline) {
-                    Text("1h 缓存写价").foregroundStyle(.secondary).frame(width: 108, alignment: .leading)
+                    Text("1h 缓存写价").foregroundStyle(PalmhelmTheme.secondaryText).frame(width: 108, alignment: .leading)
                     HStack(spacing: 6) {
                         Text("\(r.multiplier.shown)× 输入价")
                         // 来源：短链接（可点），不显示裸 URL（A1-194 R4）
                         if let url = Self.sourceURL(r.source) {
                             Link("\(Self.sourceName(url)) · \(r.asOf)", destination: url).font(.caption)
                         } else {
-                            Text("· \(r.source)，\(r.asOf)").foregroundStyle(.secondary)
+                            Text("· \(r.source)，\(r.asOf)").foregroundStyle(PalmhelmTheme.secondaryText)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -104,8 +104,8 @@ struct PricingDetails: View {
             }
           }
           // 地域脚注（规格）：日志标明 US 时所有价格 1.1 倍；读不到地域按全球价。
-          Text("地域：日志标明 US 时所有价格按 1.1 倍计算；读不到地域时按全球价。").font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-          ForEach(p.notes ?? [], id: \.self) { n in if let t = UsageAccuracy.pricingNote(n) { Text(t).font(.caption2).foregroundStyle(.secondary) } }
+          Text("地域：日志标明 US 时所有价格按 1.1 倍计算；读不到地域时按全球价。").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
+          ForEach(p.notes ?? [], id: \.self) { n in if let t = UsageAccuracy.pricingNote(n) { Text(t).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) } }
         }
         .font(.caption)
         .accessibilityElement(children: .combine)
@@ -125,7 +125,7 @@ struct PricingDetails: View {
     /// 两列：标签固定 108pt（左），值左对齐、可多行（右）。
     private func row(_ k: String, _ v: String) -> some View {
         GridRow(alignment: .firstTextBaseline) {
-            Text(k).foregroundStyle(.secondary).frame(width: 108, alignment: .leading)
+            Text(k).foregroundStyle(PalmhelmTheme.secondaryText).frame(width: 108, alignment: .leading)
             Text(v).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -140,7 +140,7 @@ extension PricingSection {
                 HStack(spacing: 8) {
                     Button("立即更新价格") { Task { await session.refreshPrices() } }.controlSize(.small).disabled(blocker != nil)
                     if session.priceRefreshBusy { ProgressView().controlSize(.small) }
-                    if let blocker { Text(blocker).font(.caption2).foregroundStyle(.secondary) } // 同步给原因，不是默默禁用
+                    if let blocker { Text(blocker).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) } // 同步给原因，不是默默禁用
                 }
                 if let n = session.visiblePriceNote, let text = Self.noteText(n, now: ctx.date) { Text(text).font(.caption2).foregroundStyle(Self.noteTint(n)) }
             }
@@ -171,6 +171,6 @@ extension PricingSection {
         } else if pricing == nil, engine.pendingRestart {
             Text("已保存，重启 Bridge 后生效").font(.caption).foregroundStyle(PalmhelmTheme.warn)
         }
-        Text("关闭后仍可手动更新。").font(.caption).foregroundStyle(.secondary)
+        Text("关闭后仍可手动更新。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
     }
 }

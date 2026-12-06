@@ -206,4 +206,34 @@ final class ComposerResendTests: XCTestCase {
         XCTAssertEqual(s.sent.last?.targetId, "A", "重试A不能按当前绑定发往B")
         XCTAssertNotNil(s.composerNotes[s.draftKey("A")], "说明原目标与绑定变化")
     }
+
+    /// O1-031：显式「一直等待」的失败记录重试仍不带期限；默认发送的重试在重试时重新计算 3600。
+    func testRetryKeepsExplicitWaitAndRecomputesDefault() async {
+        let fail = Box(true)
+        let s = session(fail: fail)
+        s.state = try? JSONDecoder().decode(BridgeState.self, from: Data(#"{"occupancy":"free","binding":{"targetId":"A","projectName":"P","agentName":"claude"},"targets":[{"id":"A","projectName":"P","agentName":"claude","online":true,"capabilities":{"steer":true,"queueDeadline":true}}],"history":{"highWater":0,"items":[]}}"#.utf8))
+        var d = MacSession.ComposerDraft(); d.text = "显式等待"
+        s.setDraft(d, for: "A")
+        _ = await s.submitComposer(threadId: "A", agent: nil, mode: .queue, autoQueueDeadline: false)
+        let waited = s.sent.last!
+        XCTAssertNil(waited.queueTTLSeconds, "记录只保存显式期限")
+        XCTAssertFalse(waited.autoQueueDeadline)
+        fail.value = false
+        let okWaited = await s.resendFailed(waited, threadId: "A")
+        XCTAssertTrue(okWaited)
+        XCTAssertNil(s.lastQueueTTLSeconds, "显式等待重试时仍不带期限")
+
+        let fail2 = Box(true)
+        let s2 = session(fail: fail2)
+        s2.state = try? JSONDecoder().decode(BridgeState.self, from: Data(#"{"occupancy":"free","binding":{"targetId":"A","projectName":"P","agentName":"claude"},"targets":[{"id":"A","projectName":"P","agentName":"claude","online":true,"capabilities":{"steer":true,"queueDeadline":true}}],"history":{"highWater":0,"items":[]}}"#.utf8))
+        var d2 = MacSession.ComposerDraft(); d2.text = "默认发送"
+        s2.setDraft(d2, for: "A")
+        _ = await s2.submitComposer(threadId: "A", agent: nil, mode: .queue)
+        let defaulted = s2.sent.last!
+        XCTAssertTrue(defaulted.autoQueueDeadline)
+        fail2.value = false
+        let okDefault = await s2.resendFailed(defaulted, threadId: "A")
+        XCTAssertTrue(okDefault)
+        XCTAssertEqual(s2.lastQueueTTLSeconds, 3600, "默认发送的重试在重试时重新计算期限")
+    }
 }

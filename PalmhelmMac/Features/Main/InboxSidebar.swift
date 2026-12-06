@@ -85,7 +85,7 @@ struct InboxSidebar: View {
             Divider()
             HStack(spacing: 6) {
                 StatusDot(kind: phase == .connected ? .ok : phase.isTransitional ? .warn : .off)
-                Text(connectionLine).font(.caption).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(connectionLine).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
             .help(connectionHelp)
@@ -101,7 +101,7 @@ struct InboxSidebar: View {
                     HStack(spacing: 4) { Text(LensPreferenceStore.bannerText(rec)).font(.caption2); Text("切换").font(.caption2.weight(.semibold)).foregroundStyle(PalmhelmTheme.accent) }
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain)
-                Button("忽略") { session.ignoreRecommendation() }.font(.caption2).buttonStyle(.plain).foregroundStyle(.secondary)
+                Button("忽略") { session.ignoreRecommendation() }.font(.caption2).buttonStyle(.plain).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             .padding(8).background(PalmhelmTheme.accentSoft, in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 12)
             .id(session.lensRecommendationSignature)
@@ -136,9 +136,9 @@ struct InboxSidebar: View {
 
 @MainActor private func sectionHeader(_ title: String, count: Int? = nil, note: String? = nil) -> some View {
     HStack(spacing: 6) {
-        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText)
         if let count, count > 0 { Text("\(count)").font(.caption2.weight(.bold)).foregroundStyle(PalmhelmTheme.onAccent).padding(.horizontal, 6).background(PalmhelmTheme.accent, in: Capsule()) }
-        if let note { Text(note).font(.caption2).foregroundStyle(.secondary) }
+        if let note { Text(note).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
         Spacer(minLength: 0)
     }
     .padding(.horizontal, 14).padding(.top, 8)
@@ -175,7 +175,7 @@ struct InboxContent: View {
             }
         }
         if m.showsEmptyState { // 三区都空才显示一行空态
-            Text(session.link == .connected ? String(localized: "暂时无需处理") : session.link == .connecting ? String(localized: "正在同步待答事项…") : String(localized: "未连接 Bridge，待答事项尚未同步。")).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 4)
+            Text(session.link == .connected ? String(localized: "暂时无需处理") : session.link == .connecting ? String(localized: "正在同步待答事项…") : String(localized: "未连接 Bridge，待答事项尚未同步。")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 14).padding(.vertical, 4)
         }
     }
 }
@@ -247,17 +247,17 @@ struct RequestHeader: View {
                 HStack(spacing: 6) {
                     Text(kind.label).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     if attribution == .candidate { Text(RequestCardBadge.inferredOwner.label).font(.caption2).foregroundStyle(PalmhelmTheme.warn) } // 推测归属，不是身份认证
-                    if !session.canControl { Text(RequestCardBadge.readOnly.label).font(.caption2).foregroundStyle(.secondary) }
+                    if !session.canControl { Text(RequestCardBadge.readOnly.label).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
                 }
                 Group {
                     if attribution == .exact, let t = session.target(forApproval: approval) {
                         Button(identity) { session.selectTarget(t.id) }.buttonStyle(.link).accessibilityHint("查看该会话")
                     } else { Text(identity) }
                 }
-                .font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
+                .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(2).truncationMode(.tail)
             }
             Spacer(minLength: 4)
-            Text(Date(timeIntervalSince1970: Double(approval.createdT) / 1000), format: Date.relativeStyle(.numeric)).font(.caption2).foregroundStyle(.secondary)
+            Text(Date(timeIntervalSince1970: Double(approval.createdT) / 1000), format: Date.relativeStyle(.numeric)).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
         }
     }
 }
@@ -291,7 +291,7 @@ struct SpacesContent: View {
         return Group {
             ForEach(Array(sections.enumerated()), id: \.element.id) { i, sec in
                 HStack(spacing: 6) {
-                    Text(sec.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(sec.title).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1).truncationMode(.middle)
                     UrgencyPill(sec.urgency, accent: PalmhelmTheme.accent)
                     Spacer(minLength: 0)
                     // 键盘入口（#98 h91）：可 Tab 聚焦的 ⋯ 按钮，打开与右键相同的菜单。
@@ -322,12 +322,12 @@ struct SpacesContent: View {
                 ForEach(sec.keys, id: \.self) { id in
                     if let r = snap.rows[id] { TargetRowView(row: r).equatable() } else if let h = snap.historical[id] { HistoricalRowView(row: h).equatable() }
                 }
-                if let f = sec.footer { Text(f).font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 14) }
+                if let f = sec.footer { Text(f).font(.system(size: 10)).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 14) }
             }
-            if session.state != nil, sections.isEmpty { Text("这台 Mac 上没有 Herdr 目标").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14) }
+            if session.state != nil, sections.isEmpty { Text("这台 Mac 上没有 Herdr 目标").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 14) }
             if snap.archivedCount > 0 {
                 Button { openWindow(id: "archived") } label: { Label("已归档（\(snap.archivedCount)）", systemImage: "archivebox") }
-                    .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.top, 10)
+                    .buttonStyle(.plain).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 14).padding(.top, 10)
             }
         }
         // 排序的重排只随数据变化：开启“减少动态效果”时不做位移动画（显式分支，#98 h91）。
@@ -360,12 +360,12 @@ struct TargetRowView: View, Equatable {
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(PalmhelmTheme.accent, lineWidth: r.current ? 2 : 0).padding(-2))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(r.title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
-                    Text([r.identityLine, r.modelShort].compactMap { $0 }.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) // 模型只在身份行末尾简写，不占状态行（待处理状态优先）
+                    Text([r.identityLine, r.modelShort].compactMap { $0 }.joined(separator: " · ")).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1).truncationMode(.middle) // 模型只在身份行末尾简写，不占状态行（待处理状态优先）
                     // 活动点在时间线之外：呼吸动画不让 30 秒的时间线内容每次重算（O1-337）。
                     HStack(spacing: 4) {
                         ActivityDot(kind: kind, size: 6, accent: PalmhelmTheme.accent, ok: PalmhelmTheme.ok, warn: PalmhelmTheme.warn)
                         TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                            Text(thirdAt(ctx.date)).font(.caption2).foregroundStyle(subtitleTint ?? (kind == .waiting ? PalmhelmTheme.accent : .secondary)).lineLimit(1).truncationMode(.middle)
+                            Text(thirdAt(ctx.date)).font(.caption2).foregroundStyle(subtitleTint.map { AnyShapeStyle($0) } ?? (kind == .waiting ? AnyShapeStyle(PalmhelmTheme.accent) : PalmhelmTheme.secondaryColorText)).lineLimit(1).truncationMode(.middle)
                         }
                     }
                 }
@@ -376,6 +376,7 @@ struct TargetRowView: View, Equatable {
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             .background(r.selected ? PalmhelmTheme.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(SelectedRowFrame(selected: r.selected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).padding(.horizontal, 6)
@@ -401,5 +402,16 @@ struct TargetRowView: View, Equatable {
         let h = name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) }
         let v = palette[abs(h) % palette.count]
         return Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+}
+
+/// 选中行的轮廓：只在纸感下叠加（设计稿要求），nil 时为空视图。分支放在 body 里，主题切换时可被观察。
+private struct SelectedRowFrame: View {
+    let selected: Bool
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        if selected && tokens.components != nil {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(tokens.frame, lineWidth: 1)
+        }
     }
 }

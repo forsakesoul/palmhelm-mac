@@ -44,7 +44,7 @@ final class ThreadShotMacTests: XCTestCase {
             let view = VStack(alignment: .leading, spacing: 14) {
                 Text("设计执行线程").font(.title3.weight(.bold))
                 HStack(spacing: 10) {
-                    ThreadHeaderBar(statusText: "工作中", statusTone: PalmhelmTheme.accent, durationText: "2 分钟", modelText: "claude-opus")
+                    ThreadHeaderBar(statusText: "工作中", statusTone: AnyShapeStyle(PalmhelmTheme.accent), durationText: "2 分钟", modelText: "claude-opus")
                     Spacer()
                     ThreadDetailsButton(details: details)
                     Button("在 Herdr 中显示") {}

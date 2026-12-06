@@ -56,12 +56,12 @@ struct RemoteMacLinkWindow: View {
                     PalmhelmAppIcon(size: 36)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("远程 Mac 连接").font(.title2.weight(.bold))
-                        Text("另一台 Mac 经 Tailscale 连到这台 Mac，不在同一网络也能用").font(.caption).foregroundStyle(.secondary)
+                        Text("另一台 Mac 经 Tailscale 连到这台 Mac，不在同一网络也能用").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     Spacer()
                     if let code, blocker == nil || blocker == .expired {
                         let r = PairingCodeClock.remaining(code, at: now)
-                        Text(r == 0 ? String(localized: "已过期，请重新发码") : String(localized: "\(r / 60):\(String(format: "%02d", r % 60)) 后失效 · 一次有效")).font(.caption.monospacedDigit()).foregroundStyle(r == 0 ? PalmhelmTheme.bad : .secondary)
+                        Text(r == 0 ? String(localized: "已过期，请重新发码") : String(localized: "\(r / 60):\(String(format: "%02d", r % 60)) 后失效 · 一次有效")).font(.caption.monospacedDigit()).foregroundStyle(r == 0 ? AnyShapeStyle(PalmhelmTheme.bad) : PalmhelmTheme.secondaryColorText)
                     }
                 }
                 if let blocker, blocker != .noCode, blocker != .expired {
@@ -71,8 +71,8 @@ struct RemoteMacLinkWindow: View {
                 }
                 if let error { Text(error.text).font(.caption).foregroundStyle(PalmhelmTheme.bad) }
                 Divider()
-                Text("在另一台 Mac 上：设置 › 连接与设备，连接方式选「远程 Mac」，把链接粘贴到「配对链接」，点「使用配对链接」。两台 Mac 都要登录同一个 Tailscale 账号。").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("新连上的 Mac 默认只读；要在那台 Mac 上审批或发消息，到「配对新设备」的设备列表改成可控。").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("在另一台 Mac 上：设置 › 连接与设备，连接方式选「远程 Mac」，把链接粘贴到「配对链接」，点「使用配对链接」。两台 Mac 都要登录同一个 Tailscale 账号。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
+                Text("新连上的 Mac 默认只读；要在那台 Mac 上审批或发消息，到「配对新设备」的设备列表改成可控。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer()
                     Button("关闭") { dismiss() }
@@ -81,6 +81,7 @@ struct RemoteMacLinkWindow: View {
         }
         .padding(24)
         .frame(width: 520)
+        .palmhelmPageBackground()
         .task(id: engine.portFile?.hookPort) { // Bridge 起停都会换钩子口：起来后自动发码，停了清空
             guard hook != nil else { code = nil; error = nil; return }
             await issue()
@@ -98,7 +99,7 @@ struct RemoteMacLinkWindow: View {
                 NSPasteboard.general.setString(text, forType: .string)
                 copiedAt = Date()
             }
-            .buttonStyle(.borderedProminent)
+            .palmhelmButtonStyle(.primary)
             .disabled(link == nil)
             Button(issuing ? String(localized: "发码中…") : String(localized: "重新发码")) { Task { await issue() } }.disabled(hook == nil || issuing)
         }
@@ -108,12 +109,12 @@ struct RemoteMacLinkWindow: View {
             row("配对码", code.map(\.code) ?? "— — —", dim: expired)
             row("证书短指纹", short ?? "—")
         }
-        Text("手动填写时，地址用上面的 .ts.net 域名，不要填 100.x 或局域网 IP。配对时核对短指纹一致再确认。").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text("手动填写时，地址用上面的 .ts.net 域名，不要填 100.x 或局域网 IP。配对时核对短指纹一致再确认。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
     }
 
     private func row(_ label: LocalizedStringKey, _ value: String, dim: Bool = false) -> some View {
         GridRow {
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             Text(value).font(.system(.body, design: .monospaced)).textSelection(.enabled).opacity(dim ? 0.35 : 1)
         }
     }

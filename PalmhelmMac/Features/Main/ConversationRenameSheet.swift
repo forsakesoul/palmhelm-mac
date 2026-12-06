@@ -22,7 +22,7 @@ struct ConversationRenameSheet: View {
             TextField("名字", text: $draft)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { if !trimmed.isEmpty { onSave(trimmed) } }
-            Text("最多 60 个字，只能是一行。Herdr 窗口名会一起更新。").font(.caption).foregroundStyle(.secondary)
+            Text("最多 60 个字，只能是一行。Herdr 窗口名会一起更新。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             HStack {
                 if current != nil { Button("清除名字", role: .destructive) { onSave(nil) } }
                 Spacer()

@@ -10,7 +10,7 @@ final class ThreadHeaderRenderTests: XCTestCase {
     private func sample(_ scheme: ColorScheme) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                ThreadHeaderBar(statusText: "工作中", statusTone: .green, durationText: "· 刚开始", modelText: "haiku 5.5 · medium")
+                ThreadHeaderBar(statusText: "工作中", statusTone: AnyShapeStyle(Color.green), durationText: "· 刚开始", modelText: "haiku 5.5 · medium")
                 Spacer()
                 ThreadDetailsButton(details: [
                     .init(label: "状态", value: "工作中"),

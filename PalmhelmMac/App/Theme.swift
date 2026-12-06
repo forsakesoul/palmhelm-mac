@@ -52,14 +52,23 @@ enum PalmhelmTheme {
     @MainActor static var onAccent: Color { PalmhelmThemeStore.shared.tokens.color(\.onAccent) }
     @MainActor static var card: Color { PalmhelmThemeStore.shared.tokens.color(\.card) }
     @MainActor static var card2: Color { PalmhelmThemeStore.shared.tokens.color(\.card2) }
+    /// 窗口页底：Kit 的 pageBackground 在系统主题下回退到 windowBackgroundColor，替换后逐像素等价。
+    @MainActor static var pageBackground: Color { PalmhelmThemeStore.shared.tokens.pageBackground }
+    /// 原写法是层级样式 `.secondary`：系统主题保持原样，纸感走 Kit 的 secondaryText。
+    @MainActor static var secondaryText: AnyShapeStyle { PalmhelmThemeStore.shared.tokens.secondaryText }
+    /// 原写法是具体色 Color.secondary：系统主题保持 Color.secondary，纸感走 secondaryText。
+    @MainActor static var secondaryColorText: AnyShapeStyle { PalmhelmThemeStore.shared.tokens.components == nil ? AnyShapeStyle(Color.secondary) : secondaryText }
     @MainActor static var ok: Color { PalmhelmSemanticColor.ok.color }
     @MainActor static var warn: Color { PalmhelmSemanticColor.warn.color }
     @MainActor static var bad: Color { PalmhelmSemanticColor.bad.color }
     /// 我的气泡：accentSoft 底 + emphasis 字（与主题同源）。
     @MainActor static var bubbleMe: Color { accentSoft }
     // 下面两个是阅读底色，不随家族变（角色色同理固定）。
-    static let bubbleAgent = Color(light: 0xEFEEE9, dark: 0x22252A) // 比窗口底色深一档，浅色模式下也看得出是一块
-    static let codeBlock = Color(light: 0xE3E1DA, dark: 0x2C3036)
+    // nil 分支保持原常量；纸感取当前家族的 card2 / card（都比页面底深一档）。
+    private static let bubbleAgentBase = Color(light: 0xEFEEE9, dark: 0x22252A) // 比窗口底色深一档，浅色模式下也看得出是一块
+    private static let codeBlockBase = Color(light: 0xE3E1DA, dark: 0x2C3036)
+    @MainActor static var bubbleAgent: Color { PalmhelmThemeStore.shared.tokens.components == nil ? bubbleAgentBase : PalmhelmThemeStore.shared.tokens.color(\.card2) }
+    @MainActor static var codeBlock: Color { PalmhelmThemeStore.shared.tokens.components == nil ? codeBlockBase : PalmhelmThemeStore.shared.tokens.color(\.card) }
 
     /// 刘海固定取深色 token（外壳黑色，不跟系统明暗）。
     @MainActor static var notchTokens: PalmhelmThemeSwatch { PalmhelmThemeTokens.tokens(PalmhelmThemeStore.shared.family).dark }
@@ -104,10 +113,52 @@ struct CardStyle: ViewModifier {
     @Environment(\.cardFillsHeight) private var fillsHeight
     @Environment(\.cardPadding) private var padding
     func body(content: Content) -> some View {
-        content
+        ThemedCardSurface(radius: 12, content: content
             .padding(padding)
-            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
-            .background(PalmhelmTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading))
+    }
+}
+
+/// 卡片底的主题分支放在小 View 的 body 里：切换主题时 Observation 能可靠地重新求值。
+/// nil 时保持原来的圆角填充写法；纸感改用 Kit 的纸感卡片。
+struct ThemedCardSurface<Content: View>: View {
+    var radius: CGFloat = 14
+    let content: Content
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        if tokens.components == nil {
+            content.background(PalmhelmTheme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else {
+            content.palmhelmPaperCard(tokens: tokens)
+        }
+    }
+}
+
+extension View {
+    /// 列表页底与行底：不分支，nil 时等价于系统默认（automatic、清底、不改行底）。
+    func palmhelmListSurface() -> some View {
+        ThemedListSurface(content: self)
+    }
+    func palmhelmListRows() -> some View {
+        ThemedListRows(content: self)
+    }
+}
+
+private struct ThemedListSurface<Content: View>: View {
+    let content: Content
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        content
+            .scrollContentBackground(tokens.components == nil ? .automatic : .hidden)
+            .background(tokens.components == nil ? Color.clear : tokens.pageBackground)
+    }
+}
+
+private struct ThemedListRows<Content: View>: View {
+    let content: Content
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        content.listRowBackground(tokens.components == nil ? nil : tokens.color(\.card))
     }
 }
 
@@ -145,6 +196,7 @@ struct PalmhelmAppIcon: View {
 }
 
 /// 主按钮样式：accent 填充 + onAccent 字（不写死白字：深色主题 accent 是浅色，白字对比度不够）。禁用时降低不透明度。
+/// 纸感转交 Kit 的纸感按钮；fill / label 有自定义色时（如「确认拒绝」的红色）保留原写法，不能丢掉红色。
 struct PalmhelmProminentButtonStyle: ButtonStyle {
     var fill: Color?
     var label: Color?
@@ -152,16 +204,60 @@ struct PalmhelmProminentButtonStyle: ButtonStyle {
     @Environment(\.controlSize) private var size
     @MainActor func makeBody(configuration: Configuration) -> some View {
         let small = size == .small || size == .mini
-        configuration.label
-            .font(small ? .caption.weight(.semibold) : .callout.weight(.semibold))
-            .foregroundStyle(label ?? PalmhelmTheme.onAccent)
-            .padding(.horizontal, small ? 10 : 14).padding(.vertical, small ? 3 : 5)
-            .background(fill ?? PalmhelmTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
-            .contentShape(Rectangle())
+        PalmhelmProminentFace(configuration: configuration, small: small, fill: fill, label: label, enabled: enabled)
+    }
+}
+
+/// 读 tokens 的小 View：分支放在 body 里，主题切换时才能被 Observation 跟踪。
+private struct PalmhelmProminentFace: View {
+    let configuration: ButtonStyleConfiguration
+    let small: Bool
+    let fill: Color?
+    let label: Color?
+    let enabled: Bool
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        if tokens.components != nil && fill == nil && label == nil {
+            PalmhelmPaperButtonStyle(role: .primary, tokens: tokens).makeBody(configuration: configuration)
+                .font(small ? .caption.weight(.semibold) : .callout.weight(.semibold))
+        } else {
+            configuration.label
+                .font(small ? .caption.weight(.semibold) : .callout.weight(.semibold))
+                .foregroundStyle(label ?? PalmhelmTheme.onAccent)
+                .padding(.horizontal, small ? 10 : 14).padding(.vertical, small ? 3 : 5)
+                .background(fill ?? PalmhelmTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+                .contentShape(Rectangle())
+        }
     }
 }
 
 extension ButtonStyle where Self == PalmhelmProminentButtonStyle {
     static var palmhelmProminent: PalmhelmProminentButtonStyle { PalmhelmProminentButtonStyle() }
 }
+
+extension View {
+    /// 窗口根部的页底：不分支，nil 时等价于原来没有背景（系统窗口底）。
+    func palmhelmPageBackground() -> some View {
+        modifier(ThemedPageBackground())
+    }
+}
+
+/// 工具栏底色：只有这个叶子视图随主题分支，切换主题时不重建窗口内容（toolbar 设置会从子视图向上生效）。
+struct ToolbarTintProbe: View {
+    var body: some View {
+        if PalmhelmThemeStore.shared.tokens.components != nil {
+            Color.clear.toolbarBackground(PalmhelmTheme.pageBackground, for: .windowToolbar)
+        } else {
+            Color.clear
+        }
+    }
+}
+
+private struct ThemedPageBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        content.background(tokens.components == nil ? Color.clear : tokens.pageBackground)
+    }
+}
+

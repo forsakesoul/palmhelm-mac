@@ -12,9 +12,9 @@ struct LanguageSection: View {
                 ForEach(AppLanguageChoice.allCases, id: \.self) { Text(Self.label($0)).tag($0) }
             }
             Text("只影响这台 Mac，不同步到 iPhone 或 Apple Watch。Palmhelm 自有界面即时更新，不需要重启 Bridge；消息、项目和设备名等原文不变。")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             Text("系统菜单、权限面板和通知外壳仍由 macOS 为 Palmhelm 选择的语言决定；需要一致时请在“系统设置”里设置 Palmhelm 的语言。")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
     }
 

@@ -101,14 +101,14 @@ struct PairingWindow: View {
     var body: some View {
         Group {
             if settings.connectionMode == .remote { remoteNotice } else { localBody }
-        }
+        }.palmhelmPageBackground()
         .onChange(of: settings.connectionMode) { _, mode in if mode == .remote { dismiss() } } // 切到远程：已打开的窗口立即关闭
     }
 
     private var remoteNotice: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("配对新设备").font(.title2.weight(.bold))
-            Text("远程模式下本机不提供 Bridge，不能给手机发配对码。").foregroundStyle(.secondary)
+            Text("远程模式下本机不提供 Bridge，不能给手机发配对码。").foregroundStyle(PalmhelmTheme.secondaryText)
             HStack { Spacer(); Button("关闭") { dismiss() }.keyboardShortcut(.defaultAction) }
         }
         .padding(24)
@@ -126,21 +126,21 @@ struct PairingWindow: View {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
                         PalmhelmAppIcon(size: 36)
-                        VStack(alignment: .leading, spacing: 1) { Text("配对新设备").font(.title2.weight(.bold)); Text("手机上的 Palmhelm 会连到这台 Mac").font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: 1) { Text("配对新设备").font(.title2.weight(.bold)); Text("手机上的 Palmhelm 会连到这台 Mac").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                         Spacer()
                         if let code {
                             let r = PairingCodeClock.remaining(code, at: now)
-                            Text(r == 0 ? String(localized: "已过期，请重新发码") : String(localized: "\(r / 60):\(String(format: "%02d", r % 60)) 后失效 · 一次有效")).font(.caption).foregroundStyle(r == 0 ? PalmhelmTheme.bad : .secondary)
+                            Text(r == 0 ? String(localized: "已过期，请重新发码") : String(localized: "\(r / 60):\(String(format: "%02d", r % 60)) 后失效 · 一次有效")).font(.caption).foregroundStyle(r == 0 ? AnyShapeStyle(PalmhelmTheme.bad) : PalmhelmTheme.secondaryColorText)
                         }
                     }
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 14) {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("6 位配对码").font(.caption).foregroundStyle(.secondary)
+                                Text("6 位配对码").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                                 Text(code.map { "\($0.code.prefix(3)) \($0.code.suffix(3))" } ?? "— — —").font(.system(size: 40, weight: .bold, design: .monospaced)).textSelection(.enabled).opacity(expired ? 0.35 : 1)
                             }
                             reachNote
-                            Text("1. 手机打开 Palmhelm → 我的 → 连接，选中「这台 Mac」或扫码。\n2. 核对短指纹一致，输入配对码。\n3. 成功后令牌只存在手机上，这里可随时移除。").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text("1. 手机打开 Palmhelm → 我的 → 连接，选中「这台 Mac」或扫码。\n2. 核对短指纹一致，输入配对码。\n3. 成功后令牌只存在手机上，这里可随时移除。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
                             if hook == nil { Text("Bridge 未运行：启动后这里会自动发码。").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
                             if let error { Text(error.text).font(.caption).foregroundStyle(PalmhelmTheme.bad) }
                             if code != nil, !copyEnabled { Text("先在连接设置里开启 https 并选局域网或 Tailscale 地址，才能复制配对链接。").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
@@ -178,23 +178,23 @@ struct PairingWindow: View {
                         Text("GitHub 来源").frame(width: Col.manage, alignment: .leading)
                         Color.clear.frame(width: Col.action, height: 1)
                     }
-                        .font(.caption).foregroundStyle(.secondary).padding(.vertical, 6)
+                        .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.vertical, 6)
                     Divider().gridCellColumns(7)
                     if let devicesError {
                         HStack { Text(devicesError.text).font(.caption).foregroundStyle(PalmhelmTheme.bad); Button("重试") { Task { await load() } }.controlSize(.small) }.padding(.vertical, 14).gridCellColumns(7)
                     } else if devices.isEmpty {
                         if hook != nil, !devicesLoaded { SkeletonRows(count: 2, label: String(localized: "正在读取已配对设备")).padding(.vertical, 10).gridCellColumns(7) }
-                        else { Text(hook == nil ? String(localized: "Bridge 未运行") : String(localized: "还没有配对的设备")).font(.caption).foregroundStyle(.secondary).padding(.vertical, 14).gridCellColumns(7) }
+                        else { Text(hook == nil ? String(localized: "Bridge 未运行") : String(localized: "还没有配对的设备")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.vertical, 14).gridCellColumns(7) }
                     }
                     ForEach(devices) { d in
                         GridRow {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(d.name).lineLimit(1).truncationMode(.middle)
-                                Text(d.id).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                Text(d.id).font(.caption2.monospaced()).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1).truncationMode(.middle)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .help("\(d.name)\n\(d.id)")
-                            Text(d.revoked ? String(localized: "已撤销") : d.paused ? String(localized: "已暂停") : String(localized: "活跃")).foregroundStyle(d.revoked ? .secondary : d.paused ? PalmhelmTheme.warn : PalmhelmTheme.ok).frame(width: Col.status, alignment: .leading)
+                            Text(d.revoked ? String(localized: "已撤销") : d.paused ? String(localized: "已暂停") : String(localized: "活跃")).foregroundStyle(d.revoked ? PalmhelmTheme.secondaryColorText : d.paused ? AnyShapeStyle(PalmhelmTheme.warn) : AnyShapeStyle(PalmhelmTheme.ok)).frame(width: Col.status, alignment: .leading)
                             Text(Date(timeIntervalSince1970: Double(d.pairedT) / 1000).shown(date: .numeric, time: .shortened)).lineLimit(1).minimumScaleFactor(0.85).frame(width: Col.paired, alignment: .leading)
                             Text(d.lastSeenT.map { Date(timeIntervalSince1970: Double($0) / 1000).formatted(Date.relativeStyle(.named)) } ?? String(localized: "从未")).lineLimit(1).frame(width: Col.seen, alignment: .leading)
                             if !d.revoked, let p = d.permission {
@@ -218,7 +218,7 @@ struct PairingWindow: View {
                                 Color.clear.frame(width: Col.manage, height: 1)
                             }
                             Group {
-                                if removing.contains(d.id) { Text("移除中…").font(.caption).foregroundStyle(.secondary) }
+                                if removing.contains(d.id) { Text("移除中…").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                                 else if !d.revoked { Button("移除") { Task { await remove(d) } }.tint(PalmhelmTheme.bad).controlSize(.small) }
                                 else { Color.clear.frame(height: 1) }
                             }
@@ -233,8 +233,8 @@ struct PairingWindow: View {
             }
             .frame(height: 240)
             .scrollBounceBehavior(.basedOnSize)
-            Text("新配对的设备默认只读；需要在手机上审批或发消息时，把它改成可控。").font(.caption).foregroundStyle(.secondary)
-            Text("移除后该设备的令牌立即失效，事件流断开，排队任务不再受理；历史记录保留。").font(.caption).foregroundStyle(.secondary)
+            Text("新配对的设备默认只读；需要在手机上审批或发消息时，把它改成可控。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+            Text("移除后该设备的令牌立即失效，事件流断开，排队任务不再受理；历史记录保留。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
         .padding(24)
         .frame(width: 840)
@@ -254,10 +254,10 @@ struct PairingWindow: View {
         case .tailscale, .lan:
             if let short {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("证书短指纹（手机上会显示同一串）").font(.caption).foregroundStyle(.secondary)
+                    Text("证书短指纹（手机上会显示同一串）").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     Text(short).font(.system(size: 20, weight: .semibold, design: .monospaced))
                     if engine.reach == .tailscale {
-                        Text("手机加入同一 Tailscale 网络，地址填这台 Mac 的 .ts.net 域名并开启 https，不要填 100.x。").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text("手机加入同一 Tailscale 网络，地址填这台 Mac 的 .ts.net 域名并开启 https，不要填 100.x。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             } else if engine.reach == .tailscale {

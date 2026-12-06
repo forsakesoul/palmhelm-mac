@@ -131,4 +131,56 @@ import PalmhelmKit
         }
         return Double(ink) / Double(w * h)
     }
+
+    private func setDevice(_ s: MacSession, paused: Bool) throws {
+        s.device = try JSONDecoder().decode(DeviceInfo.self, from: Data(#"{"id":"deadline-device","name":"test","paused":\#(paused),"permission":"control"}"#.utf8))
+    }
+
+    /// #254 C（Mac）：默认期限只在连接中、未暂停、目标声明支持三条件都满足时补；任一不满足时不补，也不被拒绝。
+    func test_defaultDurationOnlyWhenEveryConditionHolds() async throws {
+        let s = try session(); defer { s.stopStream() }
+        _ = await s.sendDirect("原文", agent: "a", threadId: "t1")
+        XCTAssertEqual(s.lastQueueTTLSeconds, 3600)
+        XCTAssertEqual(s.sent.count, 1)
+
+        try setDevice(s, paused: true)
+        _ = await s.sendDirect("暂停", agent: "a", threadId: "t1")
+        XCTAssertNil(s.lastQueueTTLSeconds, "设备暂停时不补期限")
+        XCTAssertEqual(s.sent.count, 2, "暂停时仍按原行为发出，不被门禁拒绝")
+        try setDevice(s, paused: false)
+
+        s.link = .offline("test")
+        _ = await s.sendDirect("断线", agent: "a", threadId: "t1")
+        XCTAssertNil(s.lastQueueTTLSeconds, "断线时不补期限")
+        XCTAssertEqual(s.sent.count, 3)
+        s.link = .connected
+
+        s.state?.targets[0].capabilities?.queueDeadline = nil
+        _ = await s.sendDirect("旧 Bridge", agent: "a", threadId: "t1")
+        XCTAssertNil(s.lastQueueTTLSeconds, "目标未声明 queueDeadline 时不补期限")
+        XCTAssertEqual(s.sent.count, 4)
+    }
+
+    /// 显式「一直等待」（autoQueueDeadline 为 false）不补期限；主按钮（queue，默认）仍补 3600。覆盖绑定 send 路径。
+    func test_explicitWaitForTurnStaysUnlimitedOnTheBoundPath() async throws {
+        let s = try session(); defer { s.stopStream() }
+        s.state?.binding = try JSONDecoder().decode(Binding.self, from: Data(#"{"targetId":"t1","projectName":"p","agentName":"a"}"#.utf8))
+        _ = await s.send("显式一直等待", mode: .queue, autoQueueDeadline: false)
+        XCTAssertNil(s.lastQueueTTLSeconds, "显式等待不补期限")
+        XCTAssertEqual(s.sent.count, 1)
+        _ = await s.send("主按钮", mode: .queue)
+        XCTAssertEqual(s.lastQueueTTLSeconds, 3600, "主按钮仍带默认期限")
+        XCTAssertEqual(s.sent.count, 2)
+    }
+
+    /// ↩ 标记跟着实际发送的默认方式走：默认期限生效时挂在「1 小时内开始」，否则挂在「本轮结束后发送」。
+    func test_returnMarkMovesToOneHourWhenDefaultApplies() throws {
+        let items = SendTimingRules.menu(steer: .unavailable, queueDeadline: true)
+        let after = try XCTUnwrap(items.first { $0.choice == .queueAfterTurn })
+        let hour = try XCTUnwrap(items.first { $0.choice == .queueOneHour })
+        XCTAssertTrue(SendControls.title(after, defaultDeadline: false).hasSuffix("↩"))
+        XCTAssertFalse(SendControls.title(after, defaultDeadline: true).contains("↩"))
+        XCTAssertTrue(SendControls.title(hour, defaultDeadline: true).hasSuffix("↩"))
+        XCTAssertFalse(SendControls.title(hour, defaultDeadline: false).contains("↩"))
+    }
 }

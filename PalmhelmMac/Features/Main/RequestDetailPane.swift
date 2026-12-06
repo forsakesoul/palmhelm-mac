@@ -24,7 +24,7 @@ struct RequestDetailPane: View {
                 }
             } else {
                 VStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(.secondary)
+                    Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(PalmhelmTheme.secondaryText)
                     Text("这条待答已处理、过期或撤回").font(.headline)
                     if let n = session.lastDecisionNote { Text(n.text).font(.callout).foregroundStyle(session.lastDecisionWarn ? PalmhelmTheme.warn : PalmhelmTheme.ok).multilineTextAlignment(.center) } // 卡外反馈
                     Button("返回线程") { session.selectedRequest = nil }

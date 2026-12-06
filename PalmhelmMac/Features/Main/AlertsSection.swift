@@ -16,7 +16,7 @@ struct AlertsSection: View {
         let alerts = AlertsPresentation.ordered(session.inboxAlerts)
         VStack(alignment: .leading, spacing: 8) {
             Text("提醒 · 不计数").font(.headline)
-            if reminders.isEmpty && alerts.isEmpty { Text("没有提醒。").font(.caption).foregroundStyle(.secondary) }
+            if reminders.isEmpty && alerts.isEmpty { Text("没有提醒。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
             ForEach(reminders) { ReminderCard(item: $0) }
             ForEach(alerts) { AlertRow(alert: $0) }
         }
@@ -69,17 +69,17 @@ private struct ReminderCard: View {
                     Text(status.label.map { "\(parsed.name) · \($0)" } ?? "\(parsed.name) · " + (session.waitedMinutes(item, at: ctx.date).map { String(localized: "已等待 \($0) 分钟") } ?? String(localized: "等待已超过 10 分钟"))).font(.subheadline.weight(.semibold))
                 }
                 Spacer(minLength: 4)
-                relativeTime(item.t)?.font(.caption2).foregroundStyle(.secondary)
+                relativeTime(item.t)?.font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             }
-            Text(parsed.text).font(.caption).foregroundStyle(.secondary)
-            Text("agent 仍在终端等待你处理，Bridge 解除占用不会替你回答。").font(.caption).foregroundStyle(.secondary)
+            Text(parsed.text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+            Text("agent 仍在终端等待你处理，Bridge 解除占用不会替你回答。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             HStack {
                 Button("停止跟踪并解除占用…") { confirming = true }.controlSize(.small).disabled(send.busy || blocker != nil)
-                if send.busy { Text("提交中…").font(.caption).foregroundStyle(.secondary) }
+                if send.busy { Text("提交中…").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
             }
             if let blocker { Text(blocker).font(.caption2).foregroundStyle(PalmhelmTheme.warn) } // 入口同步给原因，不是默默禁用
             if let resultText { Text(inlineMarkdown(resultText)).font(.caption).fixedSize(horizontal: false, vertical: true) }
-            Text("不会停止终端；可能已执行，不会自动重发旧输入。尚未发出的排队消息仍保留，解除后可能继续派发。").font(.caption2).foregroundStyle(.secondary)
+            Text("不会停止终端；可能已执行，不会自动重发旧输入。尚未发出的排队消息仍保留，解除后可能继续派发。").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
@@ -100,13 +100,13 @@ private struct AlertRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(inlineMarkdown(alert.text)).font(.caption).textSelection(.enabled)
                 Spacer(minLength: 4)
-                relativeTime(alert.t)?.font(.caption2).foregroundStyle(.secondary)
+                relativeTime(alert.t)?.font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             if let id = alert.restoreSendId {
                 // 未归属：没有目标的发送留下的输入快照；只在这里显式点击才恢复，恢复到当前选中线程的输入框，不会自动投递
                 HStack {
                     Button("恢复到输入框") { note = session.restoreUnattributed(id) }.controlSize(.small)
-                    Text("未归属的内容会放进当前所选线程的输入框").font(.caption2).foregroundStyle(.secondary)
+                    Text("未归属的内容会放进当前所选线程的输入框").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
             }
             if let note { Text(note.text).font(.caption2).foregroundStyle(PalmhelmTheme.warn) }

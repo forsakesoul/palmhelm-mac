@@ -47,9 +47,10 @@ struct MainWindow: View {
                 } else {
                     MacStatsView()
                 }
-            }
+            }.palmhelmPageBackground()
             .animation(.easeInOut(duration: 0.45), value: session.state == nil) // 启动页 → 两栏：淡入淡出，不硬切
             .background(GeometryReader { g in Color.clear.onAppear { proxyWidth = g.size.width }.onChange(of: g.size.width) { _, w in proxyWidth = w; var st = sidebar; st.widthChanged(narrow: SidebarState.isNarrow(w)); sidebar = st } })
+            .background(ToolbarTintProbe())
         }
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-palmhelmShowPairing"), settings.connectionMode == .local { openWindow(id: "pairing") } // 走查用；远程模式不打开
@@ -169,7 +170,7 @@ private struct LaunchView: View {
             Text("Palmhelm").font(.title2.weight(.bold)).opacity(shown ? 1 : 0)
             HStack(spacing: 8) {
                 if phase.isTransitional && !keychainStalled { ProgressView().controlSize(.small) }
-                Text(text).font(.callout).foregroundStyle(phase.isTransitional ? .secondary : PalmhelmTheme.warn)
+                Text(text).font(.callout).foregroundStyle(phase.isTransitional ? PalmhelmTheme.secondaryColorText : AnyShapeStyle(PalmhelmTheme.warn))
                     .contentTransition(.opacity).id(text) // 阶段文案变化时淡入淡出
             }
             .opacity(shown ? 1 : 0).offset(y: shown ? 0 : 6)
@@ -272,17 +273,17 @@ private struct ThreadColumn: View {
                                 let showingTranscript = session.transcripts[threadId]?.status == .ok
                                 if noneOnline {
                                     Label("现在没有在线的 agent：在 Herdr 里打开或恢复一个 agent 窗格后会自动出现；离线目标以前的记录仍可翻看", systemImage: "moon.zzz")
-                                        .font(.callout).foregroundStyle(.secondary).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                                        .font(.callout).foregroundStyle(PalmhelmTheme.secondaryText).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                                         .background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
                                 }
                                 if rows.isEmpty, !showingTranscript, session.link == .connecting { EmptyView() } // 同步中的骨架改在视口 overlay 显示：不向滚动内容塞占位，也不叠空态
                                 else if rows.isEmpty, !showingTranscript { emptyState(target).frame(maxWidth: .infinity).padding(.top, 80) } // 正在显示会话记录时不叠旧空态（A1-121 F7）
                                 else if !noneOnline, let t = target, session.targetOnline(t.id) == false {
-                                    Label("这个 agent 现在不在线，消息暂时送不到；下面是以前的记录", systemImage: "moon.zzz").font(.caption).foregroundStyle(.secondary)
+                                    Label("这个 agent 现在不在线，消息暂时送不到；下面是以前的记录", systemImage: "moon.zzz").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                                 }
                                 if session.located?.threadId == threadId, session.transcripts[threadId]?.pinnedHit != nil {
                                     HStack(spacing: 8) {
-                                        Label("正在看搜索命中的记录", systemImage: "scope").font(.caption).foregroundStyle(.secondary)
+                                        Label("正在看搜索命中的记录", systemImage: "scope").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                                         Spacer(minLength: 0)
                                         Button("回到最新") { chrome.reset(); Task { await session.returnToLatest(threadId) } }.controlSize(.small) // 显式回最新：先显示并作废旧恢复票据，再发异步请求
                                     }
@@ -290,7 +291,7 @@ private struct ThreadColumn: View {
                                 }
                                 if let t = session.transcripts[threadId], t.status == .ok, t.hasRowsBelowWindow || t.hasNewer, session.located?.threadId != threadId {
                                     HStack(spacing: 8) {
-                                        Label("只显示较早的 \(TranscriptThread.renderLimit) 行，较新的记录已收起", systemImage: "list.bullet").font(.caption).foregroundStyle(.secondary)
+                                        Label("只显示较早的 \(TranscriptThread.renderLimit) 行，较新的记录已收起", systemImage: "list.bullet").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                                         Spacer(minLength: 0)
                                         Button("回到最新") { chrome.reset(); Task { await session.jumpToLatestTranscript(threadId) } }.controlSize(.small)
                                     }
@@ -299,14 +300,14 @@ private struct ThreadColumn: View {
                                 if let n = session.locateNote { Label(n.text, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
                                 if let t = session.transcripts[threadId], t.stale, t.status == .ok { // 临时失败：保留已核验内容，显示陈旧状态与重试
                                     HStack(spacing: 8) {
-                                        Text("无法更新，显示的是上次内容").font(.caption).foregroundStyle(.secondary)
+                                        Text("无法更新，显示的是上次内容").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                                         Spacer(minLength: 0)
                                         Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small)
                                     }
                                     .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
                                 }
                                 if let note = session.issueTaskRevealNote, session.issueTaskReveal?.targetId == threadId {
-                                    Text(note.text).font(.caption).foregroundStyle(.secondary).padding(.vertical, 4)
+                                    Text(note.text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.vertical, 4)
                                 }
                                 if let t = session.transcripts[threadId], t.status == .ok {
                                     TranscriptTopMarker(thread: t) {
@@ -325,11 +326,11 @@ private struct ThreadColumn: View {
                                     ForEach(tail.echoes) { m in echoRow(m) } // 刚发、还没进记录的本机消息；面板 / 任务等操作的回执按 replyTo 跟在气泡下面（回执不在会话记录里）
                                     // 本机操作记录（owner 操作如解除占用）：锚不在可见窗的旧操作，保留原发送时间，只在最新窗出现（片 A 的 ownerPlacement）。
                                     if !ownerPlacement.local.isEmpty {
-                                        Text("本机操作记录（原发送时间）").font(.caption2).foregroundStyle(.secondary)
+                                        Text("本机操作记录（原发送时间）").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                                         ForEach(ownerPlacement.local) { m in echoRow(m) }
                                     }
                                     if session.commandWindow.truncated { // 窗口截断是 scope 级事实：不宣称本目标漏了几条
-                                        Text("当前只显示部分消息，可查看消息账本").font(.caption2).foregroundStyle(.secondary)
+                                        Text("当前只显示部分消息，可查看消息账本").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                                     }
                                 } else {
                                     if let t = session.transcripts[threadId], t.status != .loading { TranscriptUnavailableCard(status: t.status, reason: t.unavailableReason) }
@@ -350,9 +351,9 @@ private struct ThreadColumn: View {
                     .overlay { // 骨架门禁：切换线程后直到当前激活的首个应答（或错误）到达才显示内容，不按计时；减弱动态效果时照样显示
                         // 两个互斥条件各自沿原门禁与原文案（打开会话 / 首次同步），不并成新门禁；骨架是贴底气泡流，铺满有限视口，用 Mac 真实 120 / 12 / bubbleAgent 尺寸。
                         if session.transcriptShowsSkeleton(threadId) {
-                            ZStack { Color(nsColor: .windowBackgroundColor); SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在打开会话")).padding(16) }
+                            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在打开会话")).padding(16) }
                         } else if session.rows(for: threadId).isEmpty, session.transcripts[threadId]?.status != .ok, session.link == .connecting {
-                            ZStack { Color(nsColor: .windowBackgroundColor); SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在同步对话")).padding(16) }
+                            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在同步对话")).padding(16) }
                         }
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) { let _ = MacRenderCounter.bump("footer"); footer(threadId, target: target, noneOnline: noneOnline) } // 底栏不占滚动内容，避免盖住最后一条（G）
@@ -471,17 +472,17 @@ private struct ThreadColumn: View {
                 // 线程≠绑定但可直达：不受飞书绑定的切换/失败状态约束（I3），消息经「派给」发到该线程的 agent
                 composer(t, direct: agent)
             } else if session.switching {
-                HStack { SkeletonBlock(width: 14, height: 14, cornerRadius: 7); Text("正在切换目标，等 Bridge 确认后再发送。").font(.caption).foregroundStyle(.secondary) }.padding(12)
+                HStack { SkeletonBlock(width: 14, height: 14, cornerRadius: 7); Text("正在切换目标，等 Bridge 确认后再发送。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }.padding(12)
             } else if case .failed(let why) = session.switchState {
                 HStack { Text(why.text).font(.caption).foregroundStyle(PalmhelmTheme.bad); Spacer(); Button("立即同步") { Task { await session.refresh() } } }.padding(12)
             } else if target != nil, noneOnline {
-                Text("没有可以接收消息的在线目标：等 agent 上线后再发送。").font(.caption).foregroundStyle(.secondary).padding(12)
+                Text("没有可以接收消息的在线目标：等 agent 上线后再发送。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(12)
             } else if let t = target, session.state?.binding?.targetId != t.id {
                 // 不可直达的线程：不给一个看似能发、实际发到别处的输入框，只说明情况并给唯一的切换入口（A1-109 §2 输入区）
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("此线程不支持直接发送，可把当前目标切到这里").font(.callout)
-                        Text("切换后，从 Palmhelm 和飞书发的消息都会进入这里").font(.caption).foregroundStyle(.secondary)
+                        Text("切换后，从 Palmhelm 和飞书发的消息都会进入这里").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     Spacer()
                     Button("把消息目标切换到这里") { Task { await session.switchTo(project: t.projectName, agent: t.agentName, targetId: t.id, inThread: t.id) } }
@@ -489,7 +490,7 @@ private struct ThreadColumn: View {
                 }
                 .padding(12)
             } else if target == nil {
-                Text("这个目标已不在 Bridge 的列表里，不能发送。").font(.caption).foregroundStyle(.secondary).padding(12)
+                Text("这个目标已不在 Bridge 的列表里，不能发送。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(12)
             } else if let t = target {
                 composer(t, direct: nil)
             }
@@ -499,7 +500,7 @@ private struct ThreadColumn: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 8)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(PalmhelmTheme.pageBackground)
         .background(GeometryReader { g in Color.clear.preference(key: FooterHeightKey.self, value: g.size.height) })
     }
 
@@ -694,7 +695,7 @@ private struct ThreadColumn: View {
                         threadStatusRow(t, compactReveal: true)
                     }
                 } else {
-                    Text("这个目标已不在 Bridge 的列表里").font(.caption).foregroundStyle(.secondary)
+                    Text("这个目标已不在 Bridge 的列表里").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
                 if let n = revealNote { Text(n.message.text).font(.caption).foregroundStyle(n.ok ? PalmhelmTheme.ok : PalmhelmTheme.bad).palmhelmReveal() }
             }
@@ -768,12 +769,12 @@ private struct ThreadColumn: View {
         }
     }
 
-    private func activityTone(_ kind: ActivityKind) -> Color {
+    private func activityTone(_ kind: ActivityKind) -> AnyShapeStyle {
         switch kind {
-        case .working: PalmhelmTheme.accent
-        case .idle: PalmhelmTheme.ok
-        case .waiting: PalmhelmTheme.warn
-        case .offline: .secondary
+        case .working: AnyShapeStyle(PalmhelmTheme.accent)
+        case .idle: AnyShapeStyle(PalmhelmTheme.ok)
+        case .waiting: AnyShapeStyle(PalmhelmTheme.warn)
+        case .offline: PalmhelmTheme.secondaryColorText
         }
     }
 
@@ -783,7 +784,7 @@ private struct ThreadColumn: View {
         HStack(spacing: 5) {
             ActivityDot(kind: kind, size: 7, accent: PalmhelmTheme.accent, ok: PalmhelmTheme.ok, warn: PalmhelmTheme.warn)
             TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                Text(session.activityText(t, at: ctx.date)).font(.caption).foregroundStyle(kind == .waiting ? PalmhelmTheme.accent : .secondary)
+                Text(session.activityText(t, at: ctx.date)).font(.caption).foregroundStyle(kind == .waiting ? AnyShapeStyle(PalmhelmTheme.accent) : PalmhelmTheme.secondaryColorText)
             }
         }
     }
@@ -850,8 +851,8 @@ private struct ThreadColumn: View {
             }
             HStack(alignment: .bottom, spacing: 8) {
                 ComposerView(draft: draftBinding(t.id), attachments: attachmentsBinding(t.id), enabled: canEdit, placeholder: agent.map { String(localized: "直接发给 \($0)…") } ?? String(localized: "发给 \(t.projectName)…"), onSubmit: { submit(mode: primaryMode(agent, kind: t.kind)) }, onError: { composerError = $0 }, onSubmitCommand: { Task { composerError = nil; composerError = await session.commandReturn(threadId: t.id, agent: agent) } }, scope: session.draftKey(t.id), gate: composerGate, remote: settings.connectionMode == .remote)
-                SendControls(busy: busy, canSubmit: canSubmit(agent: agent), menuShown: sendMenuShown, steer: session.steerAvailability(threadId), direct: agent != nil, nativeSteer: session.nativeSteerEnabled(threadId), nativeSendNow: session.nativeSendNow(threadId), queueDeadline: t.capabilities?.queueDeadline == true, onDeadline: { submit(mode: .queue, queueTTLSeconds: $0) },
-                             onPrimary: { submit(mode: primaryMode(agent, kind: t.kind)) }, onChoose: { submit(mode: $0) })
+                SendControls(busy: busy, canSubmit: canSubmit(agent: agent), menuShown: sendMenuShown, steer: session.steerAvailability(threadId), direct: agent != nil, nativeSteer: session.nativeSteerEnabled(threadId), nativeSendNow: session.nativeSendNow(threadId), queueDeadline: t.capabilities?.queueDeadline == true, defaultDeadline: session.queueDeadlineDefaultApplies(threadId),
+                             onPrimary: { submit(mode: primaryMode(agent, kind: t.kind)) }, onChoose: { submitMenu($0) })
             }
             if let e = composerError ?? session.composerNote(t.id) { Text(e.text).font(.caption).foregroundStyle(PalmhelmTheme.bad) }
             if !session.isPaired || session.link != .connected { Text("未连接 Bridge，暂时不能发送。").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
@@ -870,7 +871,7 @@ private struct ThreadColumn: View {
         if sendOptionsOpened != nil && session.supportsSendTiming && canEdit {
             ComposerSendOptionsPanel(items: SendTimingRules.menu(steer: session.steerAvailability(threadId), direct: agent != nil, nativeSteer: session.nativeSteerEnabled(threadId), nativeSendNow: session.nativeSendNow(threadId), queueDeadline: t.capabilities?.queueDeadline == true),
                                      direct: agent != nil, canSubmit: canSubmit(agent: agent), current: currentSendChoice(agent, kind: t.kind),
-                                     onChoose: { item in chooseSendOption(item.choice) },
+                                     defaultDeadline: session.queueDeadlineDefaultApplies(threadId), onChoose: { item in chooseSendOption(item.choice) },
                                      onClose: { sendOptionsOpened = nil })
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12)
@@ -879,7 +880,7 @@ private struct ThreadColumn: View {
 
     /// 浮层 / 入口里带勾的当前默认方式：主按钮的 mode 映射。
     private func currentSendChoice(_ agent: String?, kind: String?) -> SendMenuChoice? {
-        switch primaryMode(agent, kind: kind) { case .queue?: .queueAfterTurn; case .steer?: .steerNow; case .sendNow?: .sendNow; case nil: nil }
+        switch primaryMode(agent, kind: kind) { case .queue?: session.queueDeadlineDefaultApplies(threadId) ? .queueOneHour : .queueAfterTurn; case .steer?: .steerNow; case .sendNow?: .sendNow; case nil: nil }
     }
 
     private func sendOptionsTicket() -> SendOptionsTicket {
@@ -896,7 +897,12 @@ private struct ThreadColumn: View {
         let direct = directAgent(threadId) != nil
         let items = SendTimingRules.menu(steer: session.steerAvailability(threadId), direct: direct, nativeSteer: session.nativeSteerEnabled(threadId), nativeSendNow: session.nativeSendNow(threadId), queueDeadline: t.capabilities?.queueDeadline == true)
         guard SendOptionsGate.permits(opened: opened, current: sendOptionsTicket(), supportsSendTiming: session.supportsSendTiming, items: items, choice: choice) else { return }
-        if let ttl = choice.queueTTLSeconds { submit(mode: .queue, queueTTLSeconds: ttl) } else { submit(mode: choice.mode) }
+        submitMenu(choice)
+    }
+
+    /// 下拉与浮层的选择：显式「一直等待」不补默认期限；其余（含 1 小时）与主按钮一致。
+    private func submitMenu(_ choice: SendMenuChoice) {
+        if let ttl = choice.queueTTLSeconds { submit(mode: .queue, queueTTLSeconds: ttl) } else { submit(mode: choice.mode, autoQueueDeadline: choice != .queueAfterTurn) }
     }
 
     /// 发送守卫：只读、未连接、设备暂停、busy、无内容都挡住；直达不受飞书绑定的切换状态约束（I3）；⌘↩ 的入口见 MacSession.commandReturn。
@@ -907,13 +913,13 @@ private struct ThreadColumn: View {
 
     // 按钮与 Return 共用同一守卫；入账（成功或失败都有记录）即清本次快照，失败的正文与附件留在那条失败记录里供重试（行上会显示错误）。
     // 快照 → 发送 → 收尾都在 Session 里（submitComposer）：发送期间输入区冻结；守卫拦下（没有记录）保留草稿；视图中途被撤掉也不丢结果。
-    private func submit(mode: SendMode? = nil, queueTTLSeconds: Int? = nil) {
+    private func submit(mode: SendMode? = nil, queueTTLSeconds: Int? = nil, autoQueueDeadline: Bool = true) {
         guard composerGate.admitsSend() else { return } // 组字中：无操作；用输入法确认候选后再操作才发送
         let agent = directAgent(threadId)
         guard canSubmit(agent: agent), let threadId else { return }
         composerError = nil
         Task {
-            await session.submitComposer(threadId: threadId, agent: agent, mode: mode, queueTTLSeconds: queueTTLSeconds)
+            await session.submitComposer(threadId: threadId, agent: agent, mode: mode, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline)
             autoRestore() // 冻结期间到达的拒绝事件在这里补做一次恢复检查
         }
     }
@@ -954,7 +960,7 @@ private struct ThreadColumn: View {
                     if let e = r.error { Text(e.text).font(.caption).foregroundStyle(PalmhelmTheme.bad) }
                     if let reply = r.display ?? r.reply, rejected { Text(inlineMarkdown(ReceiptText.summary(reply))).font(.caption).textSelection(.enabled) }
                     if !cands.isEmpty {
-                        Text("匹配到多个 agent，选一个：").font(.caption).foregroundStyle(.secondary)
+                        Text("匹配到多个 agent，选一个：").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                         HStack(spacing: 6) {
                             ForEach(cands, id: \.self) { name in
                                 Button(name) { Task { await session.chooseSwitchCandidate(name) } }
@@ -1047,7 +1053,7 @@ struct RowView: View {
             let queued = m.eventKey.flatMap { session.commands[$0] }.flatMap { c in ([OutgoingPhase.queued, .queuedSteer, .queuedNative].contains(st.phase) || QueueStatusPresentation.card(for: c, phase: st.phase) != nil) ? c : nil }
             HStack(alignment: .bottom) { Spacer(minLength: 120)
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text("我 · 这台 Mac").font(.caption2).foregroundStyle(.secondary)
+                    Text("我 · 这台 Mac").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     queuedInteractive(MarkdownText(text: m.text, copy: MarkdownCopySource.whole(m.text)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12)), queued)
                     if let queued {
                         queuedStatus(queued)
@@ -1066,7 +1072,7 @@ struct RowView: View {
             HStack(alignment: .bottom) { Spacer(minLength: 120)
                 VStack(alignment: .trailing, spacing: 3) {
                     queuedStatus(c)
-                    Text("我 · \(InboundOrigin(rawValue: c.origin)?.label ?? c.origin)").font(.caption2).foregroundStyle(.secondary)
+                    Text("我 · \(InboundOrigin(rawValue: c.origin)?.label ?? c.origin)").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     queuedInteractive(MarkdownText(text: c.text, copy: MarkdownCopySource.whole(c.text, partial: c.truncated)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12)), c)
                 }
             }
@@ -1080,11 +1086,11 @@ struct RowView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             Text(r.target?.projectName ?? String(localized: "系统")).font(.subheadline.weight(.semibold))
-                            if let a = r.target?.agentName { Text(a).font(.caption2).foregroundStyle(.secondary) }
-                            Text("agent").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 5).padding(.vertical, 1).background(PalmhelmTheme.card2, in: Capsule())
+                            if let a = r.target?.agentName { Text(a).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
+                            Text("agent").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 5).padding(.vertical, 1).background(PalmhelmTheme.card2, in: Capsule())
                         }
                         MarkdownText(text: r.text, copy: MarkdownCopySource(raw: r.text, map: .identity, partial: false, dropsWireEllipsis: false, blocks: true)).font(.body)
-                        Text([r.t.map { Date(timeIntervalSince1970: Double($0) / 1000).shown(date: .omitted, time: .shortened) }, "#\(r.seq)"].compactMap { $0 }.joined(separator: " · ")).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
+                        Text([r.t.map { Date(timeIntervalSince1970: Double($0) / 1000).shown(date: .omitted, time: .shortened) }, "#\(r.seq)"].compactMap { $0 }.joined(separator: " · ")).font(.system(.caption2, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1123,7 +1129,7 @@ struct BellToolbarButton: View {
         let count = session.pendingApprovals.count
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: count == 0 ? "bell" : "bell.badge.fill").foregroundStyle(count == 0 ? Color.secondary : PalmhelmTheme.accent)
+                Image(systemName: count == 0 ? "bell" : "bell.badge.fill").foregroundStyle(count == 0 ? PalmhelmTheme.secondaryColorText : AnyShapeStyle(PalmhelmTheme.accent))
                 if count > 0 { Text("\(count)").font(.caption2).foregroundStyle(PalmhelmTheme.onAccent).padding(.horizontal, 6).padding(.vertical, 1).background(PalmhelmTheme.accent, in: Capsule()) }
             }
         }

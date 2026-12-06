@@ -19,7 +19,7 @@ struct HistoricalRowView: View, Equatable {
         Button { session.selectTarget(id) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
-                Text("历史 · 不在线").font(.caption2).foregroundStyle(.secondary)
+                Text("历史 · 不在线").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -51,12 +51,12 @@ struct ArchivedThreadsWindow: View {
         HSplitView {
             List(selection: $selected) {
                 if session.archivedThreads.isEmpty {
-                    Text("没有已归档的会话").foregroundStyle(.secondary)
+                    Text("没有已归档的会话").foregroundStyle(PalmhelmTheme.secondaryText)
                 }
                 ForEach(session.archivedThreads) { a in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.title).font(.body.weight(.semibold)).lineLimit(1)
-                        Text(a.reason == .auto ? String(localized: "离线满 7 天，已自动归档") : String(localized: "已手动归档")).font(.caption).foregroundStyle(.secondary)
+                        Text(a.reason == .auto ? String(localized: "离线满 7 天，已自动归档") : String(localized: "已手动归档")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     .tag(a.id)
                     .contextMenu {
@@ -70,11 +70,11 @@ struct ArchivedThreadsWindow: View {
                 if let id = selected, let a = session.archivedThreads.first(where: { $0.id == id }) {
                     ArchivedHistoryPane(targetId: id, title: a.title)
                 } else {
-                    Text("选择一个已归档的会话").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text("选择一个已归档的会话").foregroundStyle(PalmhelmTheme.secondaryText).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
-        }
+        }.palmhelmPageBackground()
         .frame(minWidth: 640, minHeight: 440)
         .confirmationDialog("删除这个历史会话？", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
             Button("删除", role: .destructive) { if let id = pendingDelete { session.deleteThread(id); if selected == id { selected = nil } }; pendingDelete = nil }
@@ -100,9 +100,9 @@ struct TargetHistoryContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(note).font(.caption).foregroundStyle(.secondary)
+            Text(note).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             if !connected {
-                Text("未连接，连接后加载历史消息。").font(.footnote).foregroundStyle(.secondary)
+                Text("未连接，连接后加载历史消息。").font(.footnote).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             if page.failed {
                 Text("加载失败，请稍后再试。").font(.footnote).foregroundStyle(PalmhelmTheme.warn)
@@ -113,7 +113,7 @@ struct TargetHistoryContent: View {
                 Button(title, action: load).disabled(page.loading)
             }
             if page.items.isEmpty && page.exhausted {
-                Text("没有可显示的历史消息。").font(.footnote).foregroundStyle(.secondary)
+                Text("没有可显示的历史消息。").font(.footnote).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {

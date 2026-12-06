@@ -34,12 +34,12 @@ struct TranscriptItemRow: View {
                         if item.receipt != nil { Circle().fill(PalmhelmTheme.accent).frame(width: 6, height: 6) }
                         Text(TranscriptCopy.sourceLine(item, agentWorking: agentWorking, command: linkedCommand, resolvedStatus: status?.label, showsStatus: status?.card == nil))
                     }
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     if let card = status?.card { QueueCardLine(card: card) }
                 }
             }
         case .gap?:
-            Text(TranscriptCopy.gapText(item)).font(.caption2).italic().foregroundStyle(.secondary).frame(maxWidth: .infinity).multilineTextAlignment(.center)
+            Text(TranscriptCopy.gapText(item)).font(.caption2).italic().foregroundStyle(PalmhelmTheme.secondaryText).frame(maxWidth: .infinity).multilineTextAlignment(.center)
         default:
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -49,7 +49,7 @@ struct TranscriptItemRow: View {
                         let shown = item.displayed
                         MarkdownText(text: shown.text + (item.truncated ? "…" : ""), highlight: hl(raw: item.text, shown: shown), copy: MarkdownCopySource.item(item, expansion: nil, shown: shown, blocks: true)).font(.body).fixedSize(horizontal: false, vertical: true)
                     }
-                    if let t = item.t, folding == nil { Text(TranscriptCopy.time(t)).font(.caption2).foregroundStyle(.secondary) } // 参与折叠的行：时间在底栏（折叠与展开都与折叠按钮同一行）
+                    if let t = item.t, folding == nil { Text(TranscriptCopy.time(t)).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) } // 参与折叠的行：时间在底栏（折叠与展开都与折叠按钮同一行）
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -90,7 +90,7 @@ private extension TranscriptItemRow {
                 .fixedSize(horizontal: false, vertical: true)
                 .overlay(alignment: .bottom) { LinearGradient(colors: [PalmhelmTheme.bubbleAgent.opacity(0), PalmhelmTheme.bubbleAgent], startPoint: .top, endPoint: .bottom).frame(height: 40).allowsHitTesting(false) }
             HStack(spacing: 8) {
-                Text(footerLabel).font(.caption2).foregroundStyle(.secondary)
+                Text(footerLabel).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                 Spacer(minLength: 0)
                 Button(action: f.expand) { Image(systemName: "chevron.down") }.font(.caption).frame(minWidth: 28, minHeight: 28).contentShape(Rectangle()).accessibilityLabel("展开全文").help("展开全文")
             }
@@ -99,29 +99,29 @@ private extension TranscriptItemRow {
             MarkdownText(text: shown.text, highlight: hl(raw: f.expansion?.text ?? item.text, shown: shown), copy: MarkdownCopySource.item(item, expansion: f.expansion, shown: shown, blocks: true)).font(.body)
                 .fixedSize(horizontal: false, vertical: true)
             if item.truncated, item.continuation == nil { // 本地已收到的正文照常可看（R1）；只有续读需要令牌
-                Text("旧版 Bridge 不能继续加载后文，以上是已收到的部分。").font(.caption2).foregroundStyle(.secondary)
+                Text("旧版 Bridge 不能继续加载后文，以上是已收到的部分。").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             if let e = f.expansion {
-                if e.needsRefetch { Text("这段内容未能读全，请重新打开会话。").font(.caption2).foregroundStyle(.secondary) }
-                else if e.limitReached { Text("已展开到上限，剩余内容请在电脑上查看。").font(.caption2).foregroundStyle(.secondary) }
-                else if e.inFlight { Text("正在加载后文…").font(.caption2).foregroundStyle(.secondary) }
+                if e.needsRefetch { Text("这段内容未能读全，请重新打开会话。").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
+                else if e.limitReached { Text("已展开到上限，剩余内容请在电脑上查看。").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
+                else if e.inFlight { Text("正在加载后文…").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
                 else if e.canLoadMore {
                     HStack(spacing: 8) {
-                        Text("已显示 \(e.text.count) 字").font(.caption2).foregroundStyle(.secondary)
+                        Text("已显示 \(e.text.count) 字").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                         Spacer(minLength: 0)
                         Button("继续加载后文", action: f.loadMore).font(.caption).frame(minHeight: 28)
                     }
                 }
             } else if canContinue {
                 HStack(spacing: 8) {
-                    Text("已显示一部分").font(.caption2).foregroundStyle(.secondary)
+                    Text("已显示一部分").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     Spacer(minLength: 0)
                     Button("继续加载后文", action: f.loadMore).font(.caption).frame(minHeight: 28)
                 }
             }
             // 时间与收起图标同一行：时间在左，图标在右（不再单独占一行）。
             HStack(spacing: 8) {
-                if let t = item.t { Text(TranscriptCopy.time(t)).font(.caption2).foregroundStyle(.secondary) }
+                if let t = item.t { Text(TranscriptCopy.time(t)).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
                 Spacer(minLength: 0)
                 Button(action: f.collapse) { Image(systemName: "chevron.up") }.font(.caption).frame(minWidth: 28, minHeight: 28).contentShape(Rectangle()).accessibilityLabel("收起全文").help("收起全文")
             }
@@ -152,13 +152,13 @@ struct TranscriptTopMarker: View {
     var body: some View {
         Group {
             if thread.atStart, !thread.hasRowsAboveWindow {
-                Text(TranscriptCopy.startMarker(firstT: thread.items.first?.t)).font(.caption2).foregroundStyle(.secondary)
+                Text(TranscriptCopy.startMarker(firstT: thread.items.first?.t)).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             } else {
                 // 只由点击加载：标记出现（包括打开对话、列表很短时）不自动请求，否则会在没有操作时拉取旧页或上移窗口（O1-341 / O1-344）
                 Button(action: loadOlder) {
                     HStack(spacing: 6) {
                         if thread.loadingOlder { ProgressView().controlSize(.mini) }
-                        Text(thread.loadingOlder ? TranscriptCopy.loadingOlder : thread.hasRowsAboveWindow ? String(localized: "展开较早的记录") : String(localized: "加载更早的记录")).font(.caption2).foregroundStyle(.secondary)
+                        Text(thread.loadingOlder ? TranscriptCopy.loadingOlder : thread.hasRowsAboveWindow ? String(localized: "展开较早的记录") : String(localized: "加载更早的记录")).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                 }
                 .buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
@@ -177,7 +177,7 @@ struct TranscriptUnavailableCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text({ if case .failed = status { TranscriptCopy.failedTitle } else { TranscriptCopy.unavailableCopy(reason: reason).title } }()).font(.callout.weight(.semibold))
-            Text({ if case .failed(let why) = status { why + "。" + TranscriptCopy.unavailableBody } else { TranscriptCopy.unavailableCopy(reason: reason).body } }()).font(.caption).foregroundStyle(.secondary)
+            Text({ if case .failed(let why) = status { why + "。" + TranscriptCopy.unavailableBody } else { TranscriptCopy.unavailableCopy(reason: reason).body } }()).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

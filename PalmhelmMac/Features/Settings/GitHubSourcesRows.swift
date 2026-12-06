@@ -23,7 +23,7 @@ struct GitHubSourcesRows: View {
 
     var body: some View {
         Group {
-            Text("这里的仓库可以读取 Issue 作为派发来源；只读取标题、正文与状态，不会扫描整个 GitHub 账号，也不会创建评论、PR 或修改 Issue。").font(.caption).foregroundStyle(.secondary)
+            Text("这里的仓库可以读取 Issue 作为派发来源；只读取标题、正文与状态，不会扫描整个 GitHub 账号，也不会创建评论、PR 或修改 Issue。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             ghStatus
             if let c = controller {
                 switch c.mode {
@@ -32,10 +32,10 @@ struct GitHubSourcesRows: View {
                 case .local, .remote:
                     manageBody(c)
                 case .unavailable:
-                    Text(c.note?.text ?? String(localized: "未连接 Bridge，无法读取来源清单。")).foregroundStyle(.secondary)
+                    Text(c.note?.text ?? String(localized: "未连接 Bridge，无法读取来源清单。")).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
             } else {
-                Text(statusNote?.text ?? String(localized: "正在读取…")).foregroundStyle(.secondary)
+                Text(statusNote?.text ?? String(localized: "正在读取…")).foregroundStyle(PalmhelmTheme.secondaryText)
             }
         }
         // 换连接时重新判定（不沿用旧 Bridge 的状态）；写入成功的广播也触发重读（M3 §4、L4）。
@@ -73,12 +73,12 @@ struct GitHubSourcesRows: View {
     @ViewBuilder private var ghStatus: some View {
         if let github = options?.github {
             if github.available {
-                LabeledContent("GitHub CLI") { Text("可读取").foregroundStyle(.secondary) }
+                LabeledContent("GitHub CLI") { Text("可读取").foregroundStyle(PalmhelmTheme.secondaryText) }
             } else if let fault = IssueTaskReadFault(githubReason: github.reason) {
                 let n = IssueTaskCopy.notice(fault, surface: .mac, canManageSources: github.canManageSources == true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(n.title).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.warn)
-                    if !n.detail.isEmpty { Text(n.detail).font(.caption).foregroundStyle(.secondary) }
+                    if !n.detail.isEmpty { Text(n.detail).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
                     if let command = n.command {
                         Text(command).font(.caption.monospaced()).textSelection(.enabled)
                         Button(IssueTaskCopy.copyCommandTitle) {
@@ -90,7 +90,7 @@ struct GitHubSourcesRows: View {
                 }
             }
         } else {
-            LabeledContent("GitHub CLI") { Text(statusNote?.text ?? String(localized: "正在读取…")).foregroundStyle(.secondary) }
+            LabeledContent("GitHub CLI") { Text(statusNote?.text ?? String(localized: "正在读取…")).foregroundStyle(PalmhelmTheme.secondaryText) }
         }
     }
 
@@ -98,22 +98,22 @@ struct GitHubSourcesRows: View {
 
     @ViewBuilder private func legacyBody(_ c: IssueSourcesController) -> some View {
         Text("这台 Bridge 还不支持在 App 里管理来源，请升级 Bridge。下面是启动时导入的列表（只读）。").font(.caption).foregroundStyle(PalmhelmTheme.warn)
-        if c.legacyRepos.isEmpty { Text("尚未允许任何来源仓库。").foregroundStyle(.secondary) }
+        if c.legacyRepos.isEmpty { Text("尚未允许任何来源仓库。").foregroundStyle(PalmhelmTheme.secondaryText) }
         ForEach(c.legacyRepos, id: \.self) { repo in Text(repo) }
     }
 
     @ViewBuilder private func manageBody(_ c: IssueSourcesController) -> some View {
         if c.mode == .remote, !c.canManage {
-            Text("这台 Mac 连接的是远程 Bridge，没有「管理 GitHub 来源」权限，只能查看。").font(.caption).foregroundStyle(.secondary)
+            Text("这台 Mac 连接的是远程 Bridge，没有「管理 GitHub 来源」权限，只能查看。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
-        if c.rows.isEmpty { Text("尚未允许任何来源仓库。").foregroundStyle(.secondary) }
+        if c.rows.isEmpty { Text("尚未允许任何来源仓库。").foregroundStyle(PalmhelmTheme.secondaryText) }
         ForEach(c.rows) { row in
             HStack {
                 Text(row.repo)
                 Spacer()
                 if c.canManage {
                     if row.generation == nil {
-                        Text("这台 Bridge 没有给出来源代次，暂时不能从这里移除。").font(.caption).foregroundStyle(.secondary)
+                        Text("这台 Bridge 没有给出来源代次，暂时不能从这里移除。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     Button("移除", role: .destructive) {
                         if let scope = c.writeScope { confirmRemove = RemoveIntent(row: row, scope: scope) }
@@ -133,7 +133,7 @@ struct GitHubSourcesRows: View {
                     .disabled(newRepo.trimmingCharacters(in: .whitespaces).isEmpty || c.busy)
             }
             if !c.discovered.isEmpty {
-                Text("会话目录里发现的仓库").font(.caption).foregroundStyle(.secondary)
+                Text("会话目录里发现的仓库").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 ForEach(c.discovered, id: \.self) { repo in
                     HStack {
                         Text(repo)
