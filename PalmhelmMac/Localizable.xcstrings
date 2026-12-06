@@ -19945,6 +19945,227 @@
           }
         }
       }
+    },
+    "远程 Mac 连接": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote Mac connection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "远程 Mac 连接"
+          }
+        }
+      }
+    },
+    "另一台 Mac 经 Tailscale 连到这台 Mac，不在同一网络也能用": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Mac connects to this Mac over Tailscale, even from a different network"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一台 Mac 经 Tailscale 连到这台 Mac，不在同一网络也能用"
+          }
+        }
+      }
+    },
+    "在另一台 Mac 上：设置 › 连接与设备，连接方式选「远程 Mac」，把链接粘贴到「配对链接」，点「使用配对链接」。两台 Mac 都要登录同一个 Tailscale 账号。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the other Mac: in Settings › Connection and devices, set the connection mode to \"Remote Mac\", paste the link into \"Pairing link\" and click \"Use pairing link\". Both Macs must be signed in to the same Tailscale account."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在另一台 Mac 上：设置 › 连接与设备，连接方式选「远程 Mac」，把链接粘贴到「配对链接」，点「使用配对链接」。两台 Mac 都要登录同一个 Tailscale 账号。"
+          }
+        }
+      }
+    },
+    "复制连接链接": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy connection link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制连接链接"
+          }
+        }
+      }
+    },
+    "地址": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地址"
+          }
+        }
+      }
+    },
+    "配对码": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对码"
+          }
+        }
+      }
+    },
+    "手动填写时，地址用上面的 .ts.net 域名，不要填 100.x 或局域网 IP。配对时核对短指纹一致再确认。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When entering it by hand, use the .ts.net name above as the address, not a 100.x or local network IP. Check that the short fingerprint matches before confirming."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动填写时，地址用上面的 .ts.net 域名，不要填 100.x 或局域网 IP。配对时核对短指纹一致再确认。"
+          }
+        }
+      }
+    },
+    "未开启 https：远程 Mac 只接受 https。在「设置 › 连接与设备」开启后重启 Bridge。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "https is off: a remote Mac only connects over https. Turn it on in Settings › Connection and devices, then restart the Bridge."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未开启 https：远程 Mac 只接受 https。在「设置 › 连接与设备」开启后重启 Bridge。"
+          }
+        }
+      }
+    },
+    "未监听 Tailscale：在「设置 › 连接与设备」打开 Tailscale 监听后重启 Bridge。两台 Mac 都要登录同一个 Tailscale 账号。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not listening on Tailscale: turn on Tailscale listening in Settings › Connection and devices, then restart the Bridge. Both Macs must be signed in to the same Tailscale account."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未监听 Tailscale：在「设置 › 连接与设备」打开 Tailscale 监听后重启 Bridge。两台 Mac 都要登录同一个 Tailscale 账号。"
+          }
+        }
+      }
+    },
+    "没有 Tailscale 主机名：在「设置 › 连接与设备」点「重新检测」，然后重启 Bridge。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Tailscale hostname: click \"Detect again\" in Settings › Connection and devices, then restart the Bridge."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有 Tailscale 主机名：在「设置 › 连接与设备」点「重新检测」，然后重启 Bridge。"
+          }
+        }
+      }
+    },
+    "发码失败：%@": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't issue a code: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发码失败：%@"
+          }
+        }
+      }
+    },
+    "给另一台 Mac 一条经 Tailscale 的连接链接，不在同一网络也能用": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give another Mac a connection link over Tailscale that works from any network"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给另一台 Mac 一条经 Tailscale 的连接链接，不在同一网络也能用"
+          }
+        }
+      }
+    },
+    "新连上的 Mac 默认只读；要在那台 Mac 上审批或发消息，到「配对新设备」的设备列表改成可控。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A newly connected Mac is read-only. To answer approvals or send messages from it, set it to \"Can control\" in the device list under \"Pair new device\"."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新连上的 Mac 默认只读；要在那台 Mac 上审批或发消息，到「配对新设备」的设备列表改成可控。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1251,6 +1251,45 @@ final class RemoteModeReviewTests: XCTestCase {
         XCTAssertNil(PairingQR.copyText(mode: .local, code: nil, at: now, portFile: https, reach: .lan), "没有码不复制")
     }
 
+    /// 远程 Mac 连接链接：只用 Tailscale 主机名，不带局域网或 100.x 地址；各阻断原因按顺序给出。
+    func testRemoteMacLinkUsesOnlyTailscaleHostname() throws {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let fresh = HookClient.PairCode(code: "123456", expiresT: Int((now.timeIntervalSince1970 + 300) * 1000))
+        let expired = HookClient.PairCode(code: "123456", expiresT: Int((now.timeIntervalSince1970 - 1) * 1000))
+        func portFile(binds: String, hostnames: String, transport: String = "https") throws -> BridgeEngine.PortFile {
+            try JSONDecoder().decode(BridgeEngine.PortFile.self, from: Data(#"{"hookPort":1,"apiPort":47821,"bind":"127.0.0.1","binds":[\#(binds)],"hostnames":[\#(hostnames)],"transport":"\#(transport)","tls":{"spkiSha256":"\#(spkiA)"}}"#.utf8))
+        }
+        let ready = try portFile(binds: #""127.0.0.1","192.168.1.9","100.64.0.10""#, hostnames: #""mac.tail1.ts.net""#)
+
+        let link = try XCTUnwrap(RemoteMacLink.link(code: fresh, at: now, portFile: ready))
+        let parsed = try XCTUnwrap(PairLink.parse(XCTUnwrap(URL(string: link))), "远程 Mac 的「使用配对链接」能解析")
+        XCTAssertEqual(parsed.host, "mac.tail1.ts.net")
+        XCTAssertEqual(parsed.port, 47821)
+        XCTAssertTrue(parsed.tls)
+        XCTAssertEqual(parsed.fp, spkiA)
+        XCTAssertTrue(parsed.extra.isEmpty, "不附带其他地址")
+        XCTAssertFalse(link.contains("192.168.") || link.contains("100.64."), "不带局域网或 100.x：远程 Mac 只保存连上的那一个地址")
+
+        XCTAssertNil(RemoteMacLink.blocker(code: fresh, at: now, portFile: ready))
+        XCTAssertEqual(RemoteMacLink.blocker(code: fresh, at: now, portFile: nil), .bridgeStopped)
+        XCTAssertEqual(RemoteMacLink.blocker(code: fresh, at: now, portFile: try portFile(binds: #""100.64.0.10""#, hostnames: #""mac.tail1.ts.net""#, transport: "http")), .notHTTPS)
+        XCTAssertEqual(RemoteMacLink.blocker(code: fresh, at: now, portFile: try portFile(binds: #""127.0.0.1","192.168.1.9""#, hostnames: #""mac.tail1.ts.net""#)), .tailscaleOff, "只有局域网时不给链接")
+        XCTAssertEqual(RemoteMacLink.blocker(code: fresh, at: now, portFile: try portFile(binds: #""100.64.0.10""#, hostnames: "")), .noHostname)
+        XCTAssertEqual(RemoteMacLink.blocker(code: fresh, at: now, portFile: try portFile(binds: #""100.64.0.10""#, hostnames: #""100.64.0.10""#)), .noHostname, "主机名必须是 .ts.net")
+        XCTAssertEqual(RemoteMacLink.blocker(code: nil, at: now, portFile: ready), .noCode)
+        XCTAssertEqual(RemoteMacLink.blocker(code: expired, at: now, portFile: ready), .expired)
+        XCTAssertNil(RemoteMacLink.link(code: expired, at: now, portFile: ready), "过期不生成链接")
+    }
+
+    /// 远程模式连 *.ts.net 的自签证书：没有 ATS 例外时系统在指纹核对之前就以 -9802 断开。
+    func testAppAllowsTailscaleDomainForPinnedHTTPS() throws {
+        let ats = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any])
+        let domain = try XCTUnwrap((ats["NSExceptionDomains"] as? [String: Any])?["ts.net"] as? [String: Any])
+        XCTAssertEqual(domain["NSIncludesSubdomains"] as? Bool, true)
+        XCTAssertEqual(domain["NSExceptionAllowsInsecureHTTPLoads"] as? Bool, true)
+        XCTAssertNil(ats["NSAllowsArbitraryLoads"], "只放开 ts.net，不全局关闭 ATS")
+    }
+
     /// 权限文案（纯函数）：可控 / 只读 / 未知；只有在线且已知只读才给指引。
     func testPermissionCopyGuidesOnlyForOnlineKnownReadonly() {
         XCTAssertEqual(RemotePermissionCopy.level(permission: "control"), .control)
