@@ -124,7 +124,7 @@ struct LedgerTextReader: View {
             ScrollView {
                 switch doc.pages[i].content {
                 case .plain(let s, _): Text(s).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                case .markdown(let blocks): PalmhelmMarkdownPageText(blocks: blocks, codeBackground: PalmhelmTheme.codeBlock).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                case .markdown(let blocks): PalmhelmMarkdownPageText(blocks: blocks, codeBackground: PalmhelmTheme.codeBlock, codeBorder: PalmhelmTheme.codeBorder).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .id(i)

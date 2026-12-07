@@ -17,7 +17,8 @@ struct SidebarDivider: View {
     @GestureState private var dragging = false
 
     var body: some View {
-        Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+        let tokens = PalmhelmThemeStore.shared.tokens
+        Rectangle().fill(tokens.components == nil ? Color(nsColor: .separatorColor) : tokens.frame).frame(width: 1)
             .frame(width: SidebarWidth.dividerWidth)
             .contentShape(Rectangle())
             .onHover { inside in

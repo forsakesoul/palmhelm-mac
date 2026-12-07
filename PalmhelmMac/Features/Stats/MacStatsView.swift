@@ -882,10 +882,7 @@ private struct SourcesCard: View {
                         Spacer(minLength: 8)
                         // 状态胶囊：已采集绿、部分采集琥珀、暂不可用 / 未发现灰；状态色只在胶囊上
                         Text(UsageCopy.status(s.status))
-                            .font(.caption2)
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(Self.tint(s.status).opacity(0.16), in: Capsule())
-                            .foregroundStyle(Self.tint(s.status))
+                            .palmhelmBadge(Self.tone(s.status), h: 7, v: 2, color: AnyShapeStyle(Self.tint(s.status)), fill: Self.tint(s.status).opacity(0.16))
                     }
                     // 原因最多两行；完整原因放进悬停提示（不截断丢失）
                     if let why { Text(why).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(2).help(why).fixedSize(horizontal: false, vertical: true) }
@@ -897,6 +894,10 @@ private struct SourcesCard: View {
     }
     static func tint(_ status: String) -> Color {
         switch status { case "collected": PalmhelmTheme.ok; case "partial": PalmhelmTheme.warn; default: .secondary }
+    }
+    /// 纸感胶囊的语气：已采集 ok、部分采集 warn，其余 nil（中性）。
+    static func tone(_ status: String) -> PalmhelmSemanticColor? {
+        switch status { case "collected": .ok; case "partial": .warn; default: nil }
     }
 }
 

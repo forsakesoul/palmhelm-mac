@@ -53,7 +53,7 @@ struct TranscriptItemRow: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(PalmhelmTheme.bubbleAgent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .palmhelmAgentBubble()
                 .overlay(alignment: .topTrailing) { messageCopyButton }
                 .onHover { hovering = $0 }
                 Spacer(minLength: 120)

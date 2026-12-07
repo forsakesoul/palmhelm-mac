@@ -851,6 +851,7 @@ private struct ThreadColumn: View {
             }
             HStack(alignment: .bottom, spacing: 8) {
                 ComposerView(draft: draftBinding(t.id), attachments: attachmentsBinding(t.id), enabled: canEdit, placeholder: agent.map { String(localized: "直接发给 \($0)…") } ?? String(localized: "发给 \(t.projectName)…"), onSubmit: { submit(mode: primaryMode(agent, kind: t.kind)) }, onError: { composerError = $0 }, onSubmitCommand: { Task { composerError = nil; composerError = await session.commandReturn(threadId: t.id, agent: agent) } }, scope: session.draftKey(t.id), gate: composerGate, remote: settings.connectionMode == .remote)
+                    .palmhelmComposerFrame()
                 SendControls(busy: busy, canSubmit: canSubmit(agent: agent), menuShown: sendMenuShown, steer: session.steerAvailability(threadId), direct: agent != nil, nativeSteer: session.nativeSteerEnabled(threadId), nativeSendNow: session.nativeSendNow(threadId), queueDeadline: t.capabilities?.queueDeadline == true, defaultDeadline: session.queueDeadlineDefaultApplies(threadId),
                              onPrimary: { submit(mode: primaryMode(agent, kind: t.kind)) }, onChoose: { submitMenu($0) })
             }
@@ -1087,14 +1088,14 @@ struct RowView: View {
                         HStack(spacing: 6) {
                             Text(r.target?.projectName ?? String(localized: "系统")).font(.subheadline.weight(.semibold))
                             if let a = r.target?.agentName { Text(a).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
-                            Text("agent").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 5).padding(.vertical, 1).background(PalmhelmTheme.card2, in: Capsule())
+                            Text("agent").palmhelmBadge(nil, h: 5, v: 1, color: PalmhelmTheme.secondaryText)
                         }
                         MarkdownText(text: r.text, copy: MarkdownCopySource(raw: r.text, map: .identity, partial: false, dropsWireEllipsis: false, blocks: true)).font(.body)
                         Text([r.t.map { Date(timeIntervalSince1970: Double($0) / 1000).shown(date: .omitted, time: .shortened) }, "#\(r.seq)"].compactMap { $0 }.joined(separator: " · ")).font(.system(.caption2, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(PalmhelmTheme.bubbleAgent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .palmhelmAgentBubble()
                     Spacer(minLength: 120)
                 }
             }
