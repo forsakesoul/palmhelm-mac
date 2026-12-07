@@ -69,6 +69,12 @@ enum PalmhelmTheme {
     private static let codeBlockBase = Color(light: 0xE3E1DA, dark: 0x2C3036)
     @MainActor static var bubbleAgent: Color { PalmhelmThemeStore.shared.tokens.components == nil ? bubbleAgentBase : PalmhelmThemeStore.shared.tokens.color(\.card2) }
     @MainActor static var codeBlock: Color { PalmhelmThemeStore.shared.tokens.components == nil ? codeBlockBase : PalmhelmThemeStore.shared.tokens.color(\.card) }
+    /// 代码块描边：只纸感有，取分隔线色（与 iPhone 同一层级）。
+    @MainActor static var codeBorder: Color? { PalmhelmThemeStore.shared.tokens.components == nil ? nil : PalmhelmThemeStore.shared.tokens.separator }
+    @MainActor static var frame: Color { PalmhelmThemeStore.shared.tokens.frame }
+    @MainActor static var separator: Color { PalmhelmThemeStore.shared.tokens.separator }
+    /// 组件度量：nil 表示沿用原写法，只有纸感有值。
+    @MainActor static var components: PalmhelmComponentMetrics? { PalmhelmThemeStore.shared.tokens.components }
 
     /// 刘海固定取深色 token（外壳黑色，不跟系统明暗）。
     @MainActor static var notchTokens: PalmhelmThemeSwatch { PalmhelmThemeTokens.tokens(PalmhelmThemeStore.shared.family).dark }
@@ -251,6 +257,70 @@ struct ToolbarTintProbe: View {
         } else {
             Color.clear
         }
+    }
+}
+
+extension View {
+    /// 状态徽章（与 iPhone 同签名）：非纸感保持原写法（字体、前景、内边距、原底色胶囊）；纸感走 Kit 的状态徽章，不带调用处的字体与前景。
+    func palmhelmBadge(_ tone: PalmhelmSemanticColor?, h: CGFloat, v: CGFloat, font: Font = .caption2, color: AnyShapeStyle? = nil, fill: Color? = nil) -> some View {
+        PalmhelmBadgeView(content: self, tone: tone, h: h, v: v, font: font, color: color, fill: fill)
+    }
+
+    /// agent 消息卡：纸感加墨线（frame 色，圆角 cardRadius）；非纸感保持原圆角 12 与原底色，描边为 clear 且 0 宽。
+    func palmhelmAgentBubble() -> some View {
+        PalmhelmAgentBubbleView(content: self)
+    }
+
+    /// 输入框外框：纸感加 6pt 内边距、卡底与墨线（controlRadius）；非纸感 0 内边距、clear 底、0 宽，外观不变。
+    func palmhelmComposerFrame() -> some View {
+        PalmhelmComposerFrameView(content: self)
+    }
+}
+
+private struct PalmhelmBadgeView<Content: View>: View {
+    let content: Content
+    let tone: PalmhelmSemanticColor?
+    let h: CGFloat
+    let v: CGFloat
+    let font: Font
+    let color: AnyShapeStyle?
+    let fill: Color?
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        if tokens.components == nil {
+            content.font(font).foregroundStyle(color ?? AnyShapeStyle(.primary))
+                .padding(.horizontal, h).padding(.vertical, v)
+                .background(fill ?? PalmhelmTheme.card2, in: Capsule())
+        } else {
+            content.palmhelmStatusBadge(tone, tokens: tokens)
+        }
+    }
+}
+
+private struct PalmhelmAgentBubbleView<Content: View>: View {
+    let content: Content
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        let m = tokens.components
+        let shape = RoundedRectangle(cornerRadius: m?.cardRadius ?? 12, style: .continuous)
+        let width = m.map { contrast == .increased ? $0.borderWidthIncreased : $0.borderWidth } ?? 0
+        content.background(PalmhelmTheme.bubbleAgent, in: shape)
+            .overlay(shape.strokeBorder(m == nil ? Color.clear : tokens.frame, lineWidth: width))
+    }
+}
+
+private struct PalmhelmComposerFrameView<Content: View>: View {
+    let content: Content
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        let m = tokens.components
+        let shape = RoundedRectangle(cornerRadius: m?.controlRadius ?? 0, style: .continuous)
+        let width = m.map { contrast == .increased ? $0.borderWidthIncreased : $0.borderWidth } ?? 0
+        content.padding(m == nil ? 0 : 6)
+            .background(m == nil ? Color.clear : tokens.color(\.card), in: shape)
+            .overlay(shape.strokeBorder(m == nil ? Color.clear : tokens.frame, lineWidth: width))
     }
 }
 

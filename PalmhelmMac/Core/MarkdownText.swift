@@ -11,14 +11,14 @@ struct MarkdownText: View {
         #if DEBUG
         if MacDiagnostics.enabled { // 测试显式打开才装：普通 Debug 不给每行装 geometry 回调
             let key = String(text.prefix(24))
-            PalmhelmMarkdownText(text: text, codeBackground: PalmhelmTheme.codeBlock, highlight: highlight, copy: copy)
+            PalmhelmMarkdownText(text: text, codeBackground: PalmhelmTheme.codeBlock, codeBorder: PalmhelmTheme.codeBorder, highlight: highlight, copy: copy)
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { MacRowFrames.set(key, $0) } // 测试：行的窗口坐标
                 .onDisappear { MacRowFrames.remove(key) }
         } else {
-            PalmhelmMarkdownText(text: text, codeBackground: PalmhelmTheme.codeBlock, highlight: highlight, copy: copy)
+            PalmhelmMarkdownText(text: text, codeBackground: PalmhelmTheme.codeBlock, codeBorder: PalmhelmTheme.codeBorder, highlight: highlight, copy: copy)
         }
         #else
-        PalmhelmMarkdownText(text: text, codeBackground: PalmhelmTheme.codeBlock, highlight: highlight, copy: copy)
+        PalmhelmMarkdownText(text: text, codeBackground: PalmhelmTheme.codeBlock, codeBorder: PalmhelmTheme.codeBorder, highlight: highlight, copy: copy)
         #endif
     }
 }
