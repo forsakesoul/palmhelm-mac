@@ -53,7 +53,7 @@ struct ThreadHeaderBar: View {
         HStack(spacing: 6) { content() }
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(.quaternary.opacity(0.6), in: Capsule())
+            .palmhelmHeaderPill()
             .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -80,7 +80,7 @@ struct ApprovalCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(ApprovalText.actionTitle(toolName: approval.toolName)).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText)
                 Text(approval.summaryDisplayed + (approval.truncated ? "…" : "")).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-                    .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(PalmhelmTheme.card2, in: RoundedRectangle(cornerRadius: 8))
+                    .padding(8).frame(maxWidth: .infinity, alignment: .leading).palmhelmInsetBox(PalmhelmTheme.card2, radius: 8)
                 ApprovalContextSections(approval: approval) // 起因 / 改动（2b）
                 // 记住规则本期不可用：收成一行可展开说明，不挡在决定前面
                 if !rules.isEmpty {
@@ -324,7 +324,7 @@ struct MacPlanCard: View {
                     if truncated { Text("计划太长，只显示了前面一部分；完整内容在终端里").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
                     if needsExpansion(plan) { Button(expanded ? String(localized: "收起") : String(localized: "查看完整计划")) { expanded.toggle() }.buttonStyle(.link).font(.caption) }
                 }
-                .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+                .padding(8).palmhelmInsetBox(PalmhelmTheme.card2.opacity(0.6), radius: 8)
                 if reviseCount > 0 { Text("已打回 \(reviseCount) 次").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText) }
             } else if loadFailed {
                 HStack { Text("计划内容没取到").font(.caption).foregroundStyle(PalmhelmTheme.warn); Button("重试") { Task { await load() } }.controlSize(.small) }

@@ -82,7 +82,7 @@ struct InboxSidebar: View {
                 .onChange(of: session.inboxFocus) { _, _ in consumeFocus(proxy) } // 铃铛：滚到目标并短暂高亮（侧栏已开、目标没变时也会触发——脉冲带递增的 serial）
                 .onAppear { consumeFocus(proxy) } // 侧栏挂载前脉冲就到了（窄窗收起、用量页）：挂载时补消费一次
             }
-            Divider()
+            PaperDivider()
             HStack(spacing: 6) {
                 StatusDot(kind: phase == .connected ? .ok : phase.isTransitional ? .warn : .off)
                 Text(connectionLine).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -103,7 +103,7 @@ struct InboxSidebar: View {
                 }.buttonStyle(.plain)
                 Button("忽略") { session.ignoreRecommendation() }.font(.caption2).buttonStyle(.plain).foregroundStyle(PalmhelmTheme.secondaryText)
             }
-            .padding(8).background(PalmhelmTheme.accentSoft, in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 12)
+            .padding(8).palmhelmInsetBox(PalmhelmTheme.accentSoft, radius: 8).padding(.horizontal, 12)
             .id(session.lensRecommendationSignature)
             .onAppear { session.markRecommendationShown() }
         }

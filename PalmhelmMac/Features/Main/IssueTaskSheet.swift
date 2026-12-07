@@ -162,7 +162,7 @@ struct IssueTaskSheet: View {
                 Spacer()
                 Button("取消") { dismiss() }
                 // Esc 入口：cancelAction 是窗口级按键等价，不会被 sheet 默认关闭抢走；隐藏视图的快捷键不生效，故不用 .hidden()。
-                Button("", action: handleEscape)
+                Button("", action: handleEscape).buttonStyle(.automatic)
                     .keyboardShortcut(.cancelAction)
                     .frame(width: 0, height: 0).opacity(0)
                     .accessibilityHidden(true)
@@ -309,6 +309,7 @@ struct IssueTaskSheet: View {
             optionsTicket += 1
             browser.endBrowsing() // 作废在途浏览结果并解除注入闭包（Kit 控制器）
         }
+        .palmhelmPageBackground().palmhelmDefaultButtons()
     }
 
     // MARK: 模板语言
@@ -842,16 +843,15 @@ struct IssueTaskSheet: View {
             }
             .focused($keyboardFocus, equals: .repository)
             if o.github.readV2 {
-                Picker(String(localized: "状态"), selection: SwiftUI.Binding(
+                PalmhelmSegmentedPicker(title: String(localized: "状态"), options: [
+                    (IssueTaskIssueState.open, IssueTaskCopy.openState),
+                    (IssueTaskIssueState.closed, IssueTaskCopy.closedState),
+                ], selection: SwiftUI.Binding(
                     get: { browser.browseState },
                     set: { state in
                         redispatchPreference = nil
                         Task { await browser.setState(state) }
-                    })) {
-                    Text(IssueTaskCopy.openState).tag(IssueTaskIssueState.open)
-                    Text(IssueTaskCopy.closedState).tag(IssueTaskIssueState.closed)
-                }
-                .pickerStyle(.segmented)
+                    }), segmentWidth: nil)
             }
         }
     }
@@ -866,7 +866,7 @@ struct IssueTaskSheet: View {
                 .focused($keyboardFocus, equals: .search)
                 .onAppear { if keyboardFocus == nil { keyboardFocus = .search } } // 首次进入列表聚焦搜索；分页完成不抢焦点
             // ⌘L 回到搜索框（隐藏按钮只承载快捷键）。
-            Button("") { keyboardFocus = .search }
+            Button("") { keyboardFocus = .search }.buttonStyle(.automatic)
                 .keyboardShortcut("l", modifiers: .command)
                 .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
             HStack(spacing: 12) {
@@ -1201,11 +1201,10 @@ struct IssueTaskSheet: View {
                 Text(n.text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             if o.github.readV2 {
-                Picker(String(localized: "内容"), selection: $commentsShown) {
-                    Text(String(localized: "正文")).tag(false)
-                    Text(String(localized: "评论")).tag(true)
-                }
-                .pickerStyle(.segmented)
+                PalmhelmSegmentedPicker(title: String(localized: "内容"), options: [
+                    (false, String(localized: "正文")),
+                    (true, String(localized: "评论")),
+                ], selection: $commentsShown, segmentWidth: nil)
             }
             if commentsShown && o.github.readV2 {
                 commentsView(identity, o)
@@ -1436,10 +1435,7 @@ struct IssueTaskSheet: View {
                     Text(IssueTaskDispatchCopy.intentUnavailable)
                         .font(.caption).foregroundStyle(PalmhelmTheme.warn)
                 }
-                Picker(String(localized: "意图"), selection: $draft.intent) {
-                    ForEach(available, id: \.self) { intent in Text(IssueTaskDispatchCopy.intentName(intent)).tag(intent) }
-                }
-                .pickerStyle(.segmented)
+                PalmhelmSegmentedPicker(title: String(localized: "意图"), options: available.map { ($0, IssueTaskDispatchCopy.intentName($0)) }, selection: $draft.intent, segmentWidth: nil)
                 Text(IssueTaskDispatchCopy.intentSummary(draft.intent)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 Button(IssueTaskDispatchCopy.applySuggestion) { applyIntentSuggestion() }
                     .disabled(!session.canControl || pending != nil || busy || isChecking)
@@ -1488,6 +1484,7 @@ struct IssueTaskSheet: View {
                             if let f = clearLostFrozen { submitCoordinator.clearLost(fingerprint: f.fingerprint, expecting: f.key, startedEpoch: f.epoch) }
                             clearLostFrozen = nil
                         }
+                        .palmhelmPaperPrimary()
                     }
             } else if let pending {
                 // 结果未知：只能原样重投核对；只有最近一次确定答复后才显示「放弃」（M5 R1/W3）。
@@ -1499,6 +1496,7 @@ struct IssueTaskSheet: View {
                         Button("放弃", role: .destructive) {
                             if let k = session.issuePendingSlotKey { discardFrozen = (k, IssuePendingExpectation(pending)) }
                         }
+                        .palmhelmPaperPrimary()
                         .disabled(busy)
                         .confirmationDialog(IssueTaskDispatchCopy.discardWarning, isPresented: Binding(get: { discardFrozen != nil }, set: { if !$0 { discardFrozen = nil } })) {
                             Button("放弃", role: .destructive) { if let f = discardFrozen { discardFrozenRecord(f) } }
@@ -2137,11 +2135,32 @@ struct IssueTaskSheet: View {
 }
 
 /// 来源分段：GitHub 不可用时该段真正禁用（不可点、读屏说明原因），手工需求始终可用。
+/// 需求来源切换的唯一规则：GitHub 不可用时拒绝切到 GitHub，其余请求照常接受。
+enum IssueSourceSelectionRule {
+    static func accepted(requested: IssueTaskDraft.Source, current: IssueTaskDraft.Source, githubEnabled: Bool) -> IssueTaskDraft.Source {
+        requested == .github && !githubEnabled ? current : requested
+    }
+}
+
 private struct IssueSourceSegment: View {
     let source: SwiftUI.Binding<IssueTaskDraft.Source>
     let githubEnabled: Bool
 
     var body: some View {
+        if PalmhelmThemeStore.shared.tokens.components != nil {
+            // 纸感：与其他分段同一控件；GitHub 不可用时整段禁用（PalmhelmSegmented 不支持单段禁用）
+            // 不整段禁用：不可用时仍可读、仍可切到手工需求；只拦截切到 GitHub 的写入（O1-077 M3）。
+            PalmhelmSegmented(options: [(IssueTaskDraft.Source.github, "GitHub Issue"), (.manual, String(localized: "手工需求"))],
+                              selection: SwiftUI.Binding(get: { source.wrappedValue }, set: { v in
+                                  source.wrappedValue = IssueSourceSelectionRule.accepted(requested: v, current: source.wrappedValue, githubEnabled: githubEnabled)
+                              }), segmentWidth: nil)
+                .accessibilityHint(githubEnabled ? Text("") : Text(String(localized: "GitHub 来源不可用，请到 Mac 终端检查 gh 登录状态；手工需求仍可用")))
+        } else {
+            legacyBody
+        }
+    }
+
+    private var legacyBody: some View {
         HStack(spacing: 4) {
             segment("GitHub Issue", .github, enabled: githubEnabled)
             segment(String(localized: "手工需求"), .manual, enabled: true)

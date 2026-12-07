@@ -84,7 +84,7 @@ struct TargetHistoryRowView: View {
             }
         }
         .contextMenu { Button("复制消息正文", action: copy).disabled(LedgerRowText.copySource(item.text) == nil) }
-        .sheet(isPresented: $reading) { LedgerTextReader(item: item, isCurrent: isCurrent, onClose: { reading = false }) }
+        .sheet(isPresented: $reading) { LedgerTextReader(item: item, isCurrent: isCurrent, onClose: { reading = false }).palmhelmPageBackground().palmhelmDefaultButtons() }
     }
 
     private func copy() {

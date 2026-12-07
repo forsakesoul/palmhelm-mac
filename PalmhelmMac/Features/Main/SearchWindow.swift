@@ -42,6 +42,7 @@ struct SearchWindow: View {
         .frame(width: 560, height: 520)
         .onAppear { focused = true }
         .onExitCommand { close() }
+        .palmhelmDefaultButtons()
     }
 
     private func close() { dismissWindow(id: "search") }

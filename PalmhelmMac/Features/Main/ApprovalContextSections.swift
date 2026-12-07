@@ -42,7 +42,7 @@ struct ApprovalContextSections: View {
                             Text(p.textDisplayed).font(.body).textSelection(.enabled)
                         }
                         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(PalmhelmTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                        .palmhelmInsetBox(PalmhelmTheme.accent.opacity(0.12), radius: 8)
                     }
                     if let n = c.note {
                         Text(n.textDisplayed).font(.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -97,7 +97,7 @@ struct ApprovalContextSections: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PalmhelmTheme.card2, in: RoundedRectangle(cornerRadius: 8))
+        .palmhelmInsetBox(PalmhelmTheme.card2, radius: 8)
         .padding(.top, 2)
     }
 

@@ -36,7 +36,7 @@ final class QueueCardShotTests: XCTestCase {
         return VStack(alignment: .trailing, spacing: 3) {
             QueuedStatusView(label: label, tone: .queued, items: [], note: nil, onWithdraw: {}, onPromote: {}, card: QueueStatusPresentation.card(for: c))
             Text("顺便补一下截图").font(.subheadline).foregroundStyle(PalmhelmTheme.emphasis)
-                .padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 14))
+                .padding(10).palmhelmMeBubble(radius: 14) // 与 MainWindow 排队气泡同一修饰符（可提交的测试改动）
         }
         .padding(16)
         .frame(width: 420)

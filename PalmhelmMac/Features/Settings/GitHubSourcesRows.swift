@@ -55,7 +55,7 @@ struct GitHubSourcesRows: View {
                 IssueSourceAddConfirm(repo: intent.repo, busy: c.busy || c.writeScope != intent.scope) {
                     if await c.add(intent.repo, confirmedIn: intent.scope) { newRepo = "" }
                     confirmAdd = nil
-                } onCancel: { confirmAdd = nil }
+                } onCancel: { confirmAdd = nil }.palmhelmPageBackground().palmhelmDefaultButtons()
             }
         }
         .sheet(isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } })) {
@@ -63,7 +63,7 @@ struct GitHubSourcesRows: View {
                 IssueSourceRemoveConfirm(repo: intent.row.repo, busy: c.busy || c.writeScope != intent.scope) {
                     _ = await c.remove(intent.row, confirmedIn: intent.scope)
                     confirmRemove = nil
-                } onCancel: { confirmRemove = nil }
+                } onCancel: { confirmRemove = nil }.palmhelmPageBackground().palmhelmDefaultButtons()
             }
         }
     }
@@ -118,6 +118,7 @@ struct GitHubSourcesRows: View {
                     Button("移除", role: .destructive) {
                         if let scope = c.writeScope { confirmRemove = RemoveIntent(row: row, scope: scope) }
                     }
+                    .palmhelmPaperPrimary()
                     .disabled(row.generation == nil || c.busy || c.writeScope == nil)
                         .accessibilityLabel("移除来源仓库 \(row.repo)")
                 }

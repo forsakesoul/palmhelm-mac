@@ -86,6 +86,7 @@ struct RemoteMacLinkWindow: View {
             guard hook != nil else { code = nil; error = nil; return }
             await issue()
         }
+        .palmhelmDefaultButtons()
     }
 
     @ViewBuilder private func details(now: Date, expired: Bool) -> some View {

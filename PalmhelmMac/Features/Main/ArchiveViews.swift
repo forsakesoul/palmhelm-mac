@@ -82,6 +82,7 @@ struct ArchivedThreadsWindow: View {
         } message: {
             Text("仅从这台 Mac 的列表移除并清理本地缓存，Bridge 上的历史记录不受影响。")
         }
+        .palmhelmPageBackground().palmhelmDefaultButtons()
     }
 }
 

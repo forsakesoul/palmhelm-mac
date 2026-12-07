@@ -24,10 +24,10 @@ struct ConversationRenameSheet: View {
                 .onSubmit { if !trimmed.isEmpty { onSave(trimmed) } }
             Text("最多 60 个字，只能是一行。Herdr 窗口名会一起更新。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             HStack {
-                if current != nil { Button("清除名字", role: .destructive) { onSave(nil) } }
+                if current != nil { Button("清除名字", role: .destructive) { onSave(nil) }.palmhelmPaperPrimary() }
                 Spacer()
                 Button("取消", role: .cancel) { onCancel() }.keyboardShortcut(.cancelAction)
-                Button("保存") { onSave(trimmed) }.keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
+                Button("保存") { onSave(trimmed) }.keyboardShortcut(.defaultAction).palmhelmPaperPrimary().disabled(trimmed.isEmpty)
             }
         }
         .padding(20)
