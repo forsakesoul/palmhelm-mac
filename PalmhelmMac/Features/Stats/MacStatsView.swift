@@ -117,20 +117,41 @@ struct RefreshButton: View {
     var help = String(localized: "重新读取用量")   // 悬停说明与 AX 标签（账户卡传「刷新额度」）
     var label = String(localized: "刷新用量")
     let action: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                Image(systemName: "arrow.clockwise").opacity(loading ? 0 : 1)
-                if loading { ProgressView().controlSize(.small).scaleEffect(0.7) }
-            }
-            .frame(width: 28, height: 28)
-            .background(PalmhelmTheme.card2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        let icon = ZStack {
+            Image(systemName: "arrow.clockwise").opacity(loading ? 0 : 1)
+            if loading { ProgressView().controlSize(.small).scaleEffect(0.7) }
         }
-        .buttonStyle(.plain)
-        .disabled(loading)
-        .help(help)
-        .accessibilityLabel(label)
+        let tokens = PalmhelmThemeStore.shared.tokens
+        if let m = tokens.components {
+            // 纸感：自绘 28 高（含落影），与同行分段顶对齐同高；不用 Kit 按钮样式（其内边距会把键撑高）。
+            let shape = RoundedRectangle(cornerRadius: m.controlRadius, style: .continuous)
+            Button(action: action) {
+                icon
+                    .frame(width: 28, height: 28 - m.shadowOffset)
+                    .background(PalmhelmTheme.card, in: shape)
+                    .overlay(shape.strokeBorder(PalmhelmTheme.frame, lineWidth: contrast == .increased ? m.borderWidthIncreased : m.borderWidth))
+                    .background(shape.fill(PalmhelmTheme.frame).offset(y: m.shadowOffset))
+                    .padding(.bottom, m.shadowOffset)
+                    .contentShape(shape)
+            }
+            .buttonStyle(.plain)
+            .disabled(loading)
+            .help(help)
+            .accessibilityLabel(label)
+        } else {
+            Button(action: action) {
+                icon
+                    .frame(width: 28, height: 28)
+                    .background(PalmhelmTheme.card2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(loading)
+            .help(help)
+            .accessibilityLabel(label)
+        }
     }
 }
 

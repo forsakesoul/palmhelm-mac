@@ -47,7 +47,7 @@ struct MainWindow: View {
                 } else {
                     MacStatsView()
                 }
-            }.palmhelmPageBackground()
+            }.palmhelmPageBackground().palmhelmDefaultButtons()
             .animation(.easeInOut(duration: 0.45), value: session.state == nil) // 启动页 → 两栏：淡入淡出，不硬切
             .background(GeometryReader { g in Color.clear.onAppear { proxyWidth = g.size.width }.onChange(of: g.size.width) { _, w in proxyWidth = w; var st = sidebar; st.widthChanged(narrow: SidebarState.isNarrow(w)); sidebar = st } })
             .background(ToolbarTintProbe())
@@ -407,12 +407,12 @@ private struct ThreadColumn: View {
                     .overlay(alignment: .bottom) {
                         if let t = session.transcripts[threadId], t.status == .ok, backToLatestShown(t) {
                             Button(action: jumpToLatestAction(proxy, threadId)) { // 与 iOS 同口径：直接回到最新页并贴底，不走逐段下移
-                                Text("↓ 回到最新").font(.caption).padding(.horizontal, 12).padding(.vertical, 6).background(PalmhelmTheme.card, in: Capsule())
+                                Text("↓ 回到最新").font(.caption).padding(.horizontal, 12).padding(.vertical, 6).modifier(JumpToLatestChrome())
                             }
                             .buttonStyle(.plain).frame(minHeight: 28).accessibilityLabel("回到最新记录").padding(.bottom, footerHeight + 8)
                         } else if hasNewBelow && !stuck, session.transcripts[threadId]?.status == .ok {
                             Button { chrome.reset(); stuck = true; hasNewBelow = false; proxy.scrollTo("bottom", anchor: .bottom) } label: {
-                                Text("↓ 回到最新").font(.caption).padding(.horizontal, 12).padding(.vertical, 6).background(PalmhelmTheme.card, in: Capsule())
+                                Text("↓ 回到最新").font(.caption).padding(.horizontal, 12).padding(.vertical, 6).modifier(JumpToLatestChrome())
                             }
                             .buttonStyle(.plain).frame(minHeight: 28).accessibilityLabel("回到最新记录").padding(.bottom, footerHeight + 8)
                         }
@@ -465,7 +465,7 @@ private struct ThreadColumn: View {
     /// 底栏：活动行、直达提示、输入区、只读说明。挂在滚动区的底部安全区（G）。
     @ViewBuilder private func footer(_ threadId: String, target: TargetSummary?, noneOnline: Bool) -> some View {
         VStack(spacing: 0) {
-            Divider()
+            PaperDivider()
             switchPrompt(threadId) // 目标切换的结果 / 多候选（迟到的候选也能选）
             // 发送目标与判定一致：绑定线程走飞书绑定；agent 名可直达的其他线程走「派给」（不改绑定）；其余非绑定线程只给切换入口，不给输入框。
             if let t = target, let agent = directAgent(threadId) {
@@ -618,8 +618,8 @@ private struct ThreadColumn: View {
                 .accessibilityAddTraits(.isHeader).accessibilitySortPriority(3)
             Spacer(minLength: 12)
             if canShowTerminal {
-                Picker("视图", selection: Binding(get: { session.threadMode }, set: { session.threadMode = $0 })) { Text(ScreenCopy.tabChat).tag(0); Text(ScreenCopy.tabTerminal).tag(1) }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize().frame(minHeight: 28).layoutPriority(2).accessibilitySortPriority(2)
+                PalmhelmSegmentedPicker(title: "视图", options: [(0, ScreenCopy.tabChat), (1, ScreenCopy.tabTerminal)], selection: Binding(get: { session.threadMode }, set: { session.threadMode = $0 }), segmentWidth: 72)
+                    .labelsHidden().fixedSize().frame(minHeight: 28).layoutPriority(2).accessibilitySortPriority(2)
             }
         }
         .accessibilityElement(children: .contain)
@@ -657,10 +657,10 @@ private struct ThreadColumn: View {
             ConversationRenameSheet(current: target?.customTitle, onSave: { value in
                 threadRenameShown = false
                 if let scope = threadRenameScope { saveTitle(scope, value) }
-            }, onCancel: { threadRenameShown = false })
+            }, onCancel: { threadRenameShown = false }).palmhelmPageBackground().palmhelmDefaultButtons()
         }
         .onChange(of: session.connectionEpoch) { _, _ in threadIssueShown = false; threadRenameShown = false; threadRenameScope = nil } // 连接切换即关闭派发 sheet 与改名弹层
-        .sheet(item: $ledger) { scope in ThreadLedgerSheet(scope: scope, title: ThreadIdentity.conversationTitle(target), onClose: { ledger = nil }).environment(session) }
+        .sheet(item: $ledger) { scope in ThreadLedgerSheet(scope: scope, title: ThreadIdentity.conversationTitle(target), onClose: { ledger = nil }).environment(session).palmhelmPageBackground().palmhelmDefaultButtons() }
         .onChange(of: session.ledgerScope(threadId)) { _, now in if let l = ledger, l != now { ledger = nil } }
         #if DEBUG
         // 测试入口（仅 DEBUG）：与菜单“消息账本”按钮同一个动作。SwiftUI 菜单项只在真正弹出时才被填充，宿主里无法收束 NSMenu 跟踪。
@@ -700,7 +700,7 @@ private struct ThreadColumn: View {
                 if let n = revealNote { Text(n.message.text).font(.caption).foregroundStyle(n.ok ? PalmhelmTheme.ok : PalmhelmTheme.bad).palmhelmReveal() }
             }
             .padding(.leading, 44).padding(.trailing, 16).padding(.bottom, 10) // 左缘与标题对齐（16 + ⋯ 宽 18 + 间距 10）
-            Divider().onChange(of: threadId) { _, _ in session.threadMode = 0 } // 换线程回到对话页（A1-145 F2）
+            PaperDivider().onChange(of: threadId) { _, _ in session.threadMode = 0 } // 换线程回到对话页（A1-145 F2）
                 .onChange(of: mode) { _, m in chrome.setForced(chromeForce || m == 1) } // 终端页没有这套滚动：切过去时头部显示并保持显示
         }
     }
@@ -1055,7 +1055,7 @@ struct RowView: View {
             HStack(alignment: .bottom) { Spacer(minLength: 120)
                 VStack(alignment: .trailing, spacing: 3) {
                     Text("我 · 这台 Mac").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
-                    queuedInteractive(MarkdownText(text: m.text, copy: MarkdownCopySource.whole(m.text)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12)), queued)
+                    queuedInteractive(MarkdownText(text: m.text, copy: MarkdownCopySource.whole(m.text)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).palmhelmMeBubble(radius: 12), queued)
                     if let queued {
                         queuedStatus(queued)
                     } else {
@@ -1074,7 +1074,7 @@ struct RowView: View {
                 VStack(alignment: .trailing, spacing: 3) {
                     queuedStatus(c)
                     Text("我 · \(InboundOrigin(rawValue: c.origin)?.label ?? c.origin)").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
-                    queuedInteractive(MarkdownText(text: c.text, copy: MarkdownCopySource.whole(c.text, partial: c.truncated)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12)), c)
+                    queuedInteractive(MarkdownText(text: c.text, copy: MarkdownCopySource.whole(c.text, partial: c.truncated)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).palmhelmMeBubble(radius: 12), c)
                 }
             }
         case .receipt(let r):
@@ -1151,7 +1151,7 @@ struct AlertsToolbarButton: View {
             Button { shown.wrappedValue.toggle() } label: { Image(systemName: sum.unread > 0 ? "exclamationmark.circle.fill" : "exclamationmark.circle").foregroundStyle(PalmhelmTheme.warn) }
                 .help("提醒（超时 / 失败），不计数")
                 .accessibilityLabel(sum.unread > 0 ? String(localized: "有 \(sum.unread) 条未读提醒") : String(localized: "提醒"))
-                .popover(isPresented: shown, arrowEdge: .bottom) { AlertsPopover().environment(session) }
+                .popover(isPresented: shown, arrowEdge: .bottom) { AlertsPopover().environment(session).palmhelmDefaultButtons() }
         }
     }
 }
@@ -1160,3 +1160,16 @@ struct AlertsToolbarButton: View {
 /// 宿主测试打开“消息账本”的入口（与线程“更多”菜单里的按钮同一动作）；线程列视图出现时登记、消失时清除。
 @MainActor enum MacLedgerTestHook { static var open: (() -> Void)? }
 #endif
+
+
+/// 「↓ 回到最新」胶囊的底：卡色 + 墨线 + 向下落影。不分支写法：非纸感墨线与落影为 clear / 0，与原先像素一致；读增强对比度（O1-077 建议 6）。
+private struct JumpToLatestChrome: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View {
+        let m = PalmhelmTheme.components
+        content
+            .background(PalmhelmTheme.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(m != nil ? PalmhelmTheme.frame : .clear, lineWidth: m.map { contrast == .increased ? $0.borderWidthIncreased : $0.borderWidth } ?? 0))
+            .background(Capsule().fill(m != nil ? PalmhelmTheme.frame : .clear).offset(y: m?.shadowOffset ?? 0))
+    }
+}

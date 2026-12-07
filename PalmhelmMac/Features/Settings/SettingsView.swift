@@ -55,7 +55,7 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 240, ideal: 250, max: 320) // 英文标签（如 Connection、Usage and…）最窄也要完整显示
             .toolbar(removing: .sidebarToggle) // 设置窗口像系统设置一样不折叠侧边栏：去掉孤零零悬在侧栏顶部的折叠按钮
         } detail: {
-            detail.navigationTitle(effectiveSection.label)
+            detail.navigationTitle(effectiveSection.label).palmhelmDefaultButtons()
         }
         .onChange(of: columns) { _, v in if v != .all { columns = .all } }
     }
@@ -98,6 +98,7 @@ struct SettingsView: View {
             }.palmhelmListRows()
         }.palmhelmListSurface()
             .formStyle(.grouped)
+            .palmhelmToggleStyle()
             .confirmationDialog("停止 Bridge？", isPresented: $confirmStop) {
                 Button("停止", role: .destructive) { Task { await engine.stop() } }
             } message: { Text("手机与飞书会断开，直到再次启动。") }
@@ -120,6 +121,7 @@ struct SettingsView: View {
             }.palmhelmListRows()
         }.palmhelmListSurface()
             .formStyle(.grouped)
+            .palmhelmToggleStyle()
         case .feishu:
         Form {
             SwiftUI.Group {
@@ -147,6 +149,7 @@ struct SettingsView: View {
             }.palmhelmListRows()
         }.palmhelmListSurface()
             .formStyle(.grouped)
+            .palmhelmToggleStyle()
         case .usagePrivacy:
             VStack(spacing: 0) {
                 if engine.pendingRestart { restartBanner.padding() }
@@ -188,6 +191,31 @@ struct SettingsView: View {
 }
 
 
+/// 监听开关行：非纸感保持「开关 · 间距 · 地址」同一行；纸感把地址放到标题下方第二行，开关在行尾（S4）。
+private struct ListenToggleRow: View {
+    let title: LocalizedStringKey
+    let address: String
+    let isOn: SwiftUI.Binding<Bool>
+
+    var body: some View {
+        if PalmhelmThemeStore.shared.tokens.components != nil {
+            // 纸感：标题与地址同在开关的标签里，整行可点、读屏读得到地址（O1-077 建议 5）
+            Toggle(isOn: isOn) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(address).font(.system(.caption, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText)
+                }
+            }
+        } else {
+            HStack {
+                Toggle(title, isOn: isOn)
+                Spacer(minLength: 8)
+                Text(address).font(.system(.caption, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText)
+            }
+        }
+    }
+}
+
 /// 监听意图（h8）：回环常开；局域网与 Tailscale 只是开关，右侧只读显示此刻解析到的地址（换网络后自动更新）。
 /// 不再手选 IP：具体地址每次启动、以及网络变化时由 Bridge 引擎按意图重新解析；没有可用局域网地址时不退化到 0.0.0.0，只在这里提示。
 private struct ListenIntentRows: View {
@@ -200,19 +228,11 @@ private struct ListenIntentRows: View {
         let _ = engine.networkRevision // 系统网络路径变化后重新读取当前地址
         let res = settings.resolvedListen()
         Toggle("回环 127.0.0.1（只给这台 Mac 自己）", isOn: .constant(true)).disabled(true)
-        HStack {
-            Toggle("局域网 IPv4（同一 Wi‑Fi 的手机；需 https）", isOn: $settings.listenLan)
-            Spacer(minLength: 8)
-            Text(res.lan ?? String(localized: "当前无可用局域网地址")).font(.system(.caption, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText)
-        }
-        HStack {
-            Toggle("Tailscale（外出；需 https）", isOn: Binding(get: { settings.listenTailscale }, set: { on in
-                settings.listenTailscale = on
-                if on, let n = EngineSettings.detectTailscaleDNSName() { settings.hostnames = n }
-            }))
-            Spacer(minLength: 8)
-            Text(res.tailscale ?? String(localized: "未检测到 100.x 地址")).font(.system(.caption, design: .monospaced)).foregroundStyle(PalmhelmTheme.secondaryText)
-        }
+        ListenToggleRow(title: "局域网 IPv4（同一 Wi‑Fi 的手机；需 https）", address: res.lan ?? String(localized: "当前无可用局域网地址"), isOn: $settings.listenLan)
+        ListenToggleRow(title: "Tailscale（外出；需 https）", address: res.tailscale ?? String(localized: "未检测到 100.x 地址"), isOn: SwiftUI.Binding(get: { settings.listenTailscale }, set: { on in
+            settings.listenTailscale = on
+            if on, let n = EngineSettings.detectTailscaleDNSName() { settings.hostnames = n }
+        }))
         if settings.listenTailscale {
             // 主机名自动从 Tailscale 检测（用户反馈：不该让人自己去查域名）；检测不到才手填
             HStack {
@@ -302,12 +322,13 @@ private struct AppearanceSettings: View {
                 LanguageSection()
                 // 空间分组排序（#98）：只存在这台 Mac 上；没有合适的分组，放在外观页（最接近“列表显示”）。
                 Section("空间分组") {
-                    Button("重置分组排序", role: .destructive) { confirmResetSpaces = true }
+                    Button("重置分组排序", role: .destructive) { confirmResetSpaces = true }.palmhelmPaperPrimary()
                     Text("分组的顺序、置顶与拖动只保存在这台 Mac 上，不影响 iPhone。Herdr 重启后没有 agent 的工作区可能需要重新排序。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
             }.palmhelmListRows()
         }.palmhelmListSurface()
         .formStyle(.grouped)
+            .palmhelmToggleStyle()
         .confirmationDialog("重置分组排序？", isPresented: $confirmResetSpaces, titleVisibility: .visible) {
             Button("重置", role: .destructive) { session.resetSpaceOrder() }
             Button("取消", role: .cancel) {}
@@ -399,5 +420,6 @@ private struct UsagePrivacySettings: View {
         }.palmhelmListSurface()
         .task { if session.visibleUsage == nil, session.link == .connected { await session.loadUsage(session.usageWindowIntent) } } // 价格状态来自用量响应：没有就拉一次（与用量页共用同一份状态）；按当前窗口意图拉，不抢用量页正在请求的窗口
         .formStyle(.grouped)
+            .palmhelmToggleStyle()
     }
 }

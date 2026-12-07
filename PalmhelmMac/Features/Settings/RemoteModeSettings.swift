@@ -51,11 +51,10 @@ struct ConnectionModeRows: View {
 
     var body: some View {
         Section("连接方式") {
-            Picker(String(localized: "连接方式"), selection: Binding(get: { settings.connectionMode }, set: { pending = $0 })) {
-                Text("本机 Bridge").tag(ConnectionMode.local)
-                Text("远程 Mac").tag(ConnectionMode.remote)
-            }
-            .pickerStyle(.segmented)
+            PalmhelmSegmentedPicker(title: String(localized: "连接方式"), options: [
+                (ConnectionMode.local, String(localized: "本机 Bridge")),
+                (ConnectionMode.remote, String(localized: "远程 Mac")),
+            ], selection: Binding(get: { settings.connectionMode }, set: { pending = $0 }), segmentWidth: nil)
             .disabled(switcher.switching)
             Text(ConnectionModeCopy.explanation(settings.connectionMode)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             if let message {

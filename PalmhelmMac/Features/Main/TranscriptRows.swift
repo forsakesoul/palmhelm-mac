@@ -27,7 +27,7 @@ struct TranscriptItemRow: View {
                 Spacer(minLength: 120)
                 VStack(alignment: .trailing, spacing: 3) {
                     let shown = item.displayed
-                    MarkdownText(text: shown.text + (item.truncated ? "…" : ""), highlight: hl(raw: item.text, shown: shown), copy: MarkdownCopySource.item(item, expansion: nil, shown: shown, blocks: true)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).background(PalmhelmTheme.bubbleMe, in: RoundedRectangle(cornerRadius: 12))
+                    MarkdownText(text: shown.text + (item.truncated ? "…" : ""), highlight: hl(raw: item.text, shown: shown), copy: MarkdownCopySource.item(item, expansion: nil, shown: shown, blocks: true)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).palmhelmMeBubble(radius: 12)
                         .overlay(alignment: .topTrailing) { messageCopyButton }
                         .onHover { hovering = $0 }
                     HStack(spacing: 4) {

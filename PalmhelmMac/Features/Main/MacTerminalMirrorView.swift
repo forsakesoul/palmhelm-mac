@@ -42,7 +42,7 @@ struct MacTerminalMirrorView: View {
             Text(statusText).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(dts.isAccessibilitySize ? nil : 1)
             Spacer()
             if failures >= 3 || (snapshot?.isOK == false && ticks > 2) {
-                Button(ScreenCopy.retry) { reset(); start() }.font(.caption).frame(minHeight: 28)
+                Button(ScreenCopy.retry) { reset(); start() }.buttonStyle(.automatic).font(.caption).frame(minHeight: 28)
             }
         }
         .accessibilityElement(children: .combine)

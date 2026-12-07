@@ -110,13 +110,28 @@ private struct AccountSummaryRow: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? PalmhelmTheme.card2 : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .background(AccountRowSelectionFill(selected: selected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([QuotaCopy.providerTitle(a.provider), a.label, QuotaCopy.planTitle(a), line2, selected ? String(localized: "已选中") : nil].compactMap { $0 }.joined(separator: DisplayList.separator))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// 账户行选中底：纸感 cardRadius 底 + 墨线（只有选中行描边）；其余家族保持原 8 圆角浅底。分支在 body 里，主题切换可被观察。
+private struct AccountRowSelectionFill: View {
+    let selected: Bool
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        if let m = tokens.components {
+            let shape = RoundedRectangle(cornerRadius: m.cardRadius, style: .continuous)
+            shape.fill(selected ? PalmhelmTheme.card2 : Color.clear)
+                .overlay(shape.strokeBorder(selected ? tokens.frame : Color.clear, lineWidth: m.borderWidth))
+        } else {
+            RoundedRectangle(cornerRadius: 8).fill(selected ? PalmhelmTheme.card2 : Color.clear)
+        }
     }
 }
 

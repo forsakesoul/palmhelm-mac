@@ -92,7 +92,7 @@ final class PaperThemeShotTests: XCTestCase {
                 try capture(settingsAppearance, size: NSSize(width: 720, height: 640), dark: dark, to: out("settings-appearance"))
                 let pairing = PairingWindow(devicesForTesting: devices).environment(session).environment(engine).environment(settings).environment(switcher).frame(width: 840, height: 730)
                 try capture(pairing, size: NSSize(width: 840, height: 730), dark: dark, to: out("pairing-fake-devices"))
-                let approval = ApprovalCard(approval: try fakeApproval()).environment(session).frame(width: 520, height: 300).padding(12)
+                let approval = ApprovalCard(approval: try fakeApproval()).environment(session).palmhelmDefaultButtons().frame(width: 520, height: 300).padding(12)
                 try capture(approval, size: NSSize(width: 544, height: 324), dark: dark, to: out("approval-card"))
                 let queued = VStack(alignment: .trailing, spacing: 3) {
                     QueuedStatusView(label: "已排队 · 等待目标空闲", tone: .queued, items: [], note: nil, onWithdraw: {}, onPromote: {}, card: nil)

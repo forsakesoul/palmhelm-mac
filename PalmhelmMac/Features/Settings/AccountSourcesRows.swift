@@ -73,7 +73,7 @@ struct AccountSourcesRows: View {
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 Spacer()
                 Button("选择…") { choose(i) }.controlSize(.small)
-                Button("移除", role: .destructive) { gate.draft.remove(at: i) }.controlSize(.small)
+                Button("移除", role: .destructive) { gate.draft.remove(at: i) }.palmhelmPaperPrimary().controlSize(.small)
             }
             TextField(gate.draft[i].provider == .claude ? String(localized: "显示名（必填且唯一）") : String(localized: "显示名（可空，最多 64 个字符）"), text: $gate.draft[i].label)
                 .textFieldStyle(.roundedBorder)

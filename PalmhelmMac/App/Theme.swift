@@ -331,3 +331,139 @@ private struct ThemedPageBackground: ViewModifier {
     }
 }
 
+// MARK: - O1-072 Mac 纸感设计稿（开关、状态胶囊、气泡、分隔线、内嵌框）
+
+extension View {
+    /// 纸感开关样式；其余家族保持系统开关。
+    func palmhelmToggleStyle() -> some View { toggleStyle(PalmhelmFormToggleStyle()) }
+
+    /// 原来显式写 .switch 的地方用这个：纸感换纸感开关，其余家族仍是 .switch。
+    @ViewBuilder func palmhelmSwitchStyle() -> some View {
+        if PalmhelmTheme.components != nil { toggleStyle(PaperToggleStyle()) } else { toggleStyle(.switch) }
+    }
+
+    /// 会话标题区状态胶囊：纸感 controlRadius 小圆角墨线（card 底）；其余保持系统 quaternary 胶囊。
+    func palmhelmHeaderPill() -> some View { PalmhelmHeaderPillView(content: self) }
+
+    /// 我的气泡：底 bubbleMe；纸感加墨线（cardRadius）；非纸感保持调用处原圆角 radius，描边 0 宽。
+    func palmhelmMeBubble(radius: CGFloat) -> some View { PalmhelmMeBubbleView(content: self, radius: radius) }
+
+    /// 内嵌底框（命令预览、起因 / 改动、计划正文、提示条）：纸感 cardRadius + 墨线；其余保持调用处的 fill 与原圆角 radius，描边 0 宽。
+    func palmhelmInsetBox(_ fill: Color, radius: CGFloat = 10) -> some View { PalmhelmInsetBoxView(content: self, fill: fill, radius: radius) }
+}
+
+/// Mac 纸感开关：整行可点；轨道与方钮随 controlSize（small / mini 为 32×18、钮 14；其余 40×24、钮 18）；
+/// labelsVisibility 为 hidden 时只画轨道；禁用 0.4；减弱动态效果时不做动画。
+/// 读屏用系统 .switch 的表示（避免在自定义样式里再造开关）。
+struct PaperToggleStyle: ToggleStyle {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.controlSize) private var controlSize
+    @Environment(\.labelsVisibility) private var labelsVisibility
+
+    func makeBody(configuration: Configuration) -> some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        let m = tokens.components ?? .standard
+        let width = contrast == .increased ? m.borderWidthIncreased : m.borderWidth
+        let track = RoundedRectangle(cornerRadius: m.controlRadius, style: .continuous)
+        let knob = RoundedRectangle(cornerRadius: m.badgeRadius, style: .continuous)
+        let small = controlSize == .small || controlSize == .mini
+        let trackW: CGFloat = small ? 32 : 40
+        let trackH: CGFloat = small ? 18 : 24
+        let knobD: CGFloat = small ? 14 : 18
+        let on = configuration.isOn
+        Button {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { configuration.isOn.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                if labelsVisibility != .hidden {
+                    configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                ZStack {
+                    track.fill(on ? tokens.color(\.accent) : tokens.color(\.card2))
+                        .overlay(track.strokeBorder(tokens.frame, lineWidth: width))
+                    knob.fill(tokens.color(\.card))
+                        .overlay(knob.strokeBorder(tokens.frame, lineWidth: width))
+                        .frame(width: knobD, height: knobD)
+                        .padding(.horizontal, 3)
+                        .frame(width: trackW, height: trackH, alignment: on ? .trailing : .leading)
+                }
+                .frame(width: trackW, height: trackH)
+                .fixedSize()
+            }
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : 0.4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch) }
+    }
+}
+
+private struct PalmhelmHeaderPillView<Content: View>: View {
+    let content: Content
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        if let m = PalmhelmThemeStore.shared.tokens.components {
+            let shape = RoundedRectangle(cornerRadius: m.controlRadius, style: .continuous)
+            content.background(PalmhelmTheme.card, in: shape)
+                .overlay(shape.strokeBorder(PalmhelmTheme.frame, lineWidth: contrast == .increased ? m.borderWidthIncreased : m.borderWidth))
+        } else {
+            content.background(.quaternary.opacity(0.6), in: Capsule())
+        }
+    }
+}
+
+private struct PalmhelmMeBubbleView<Content: View>: View {
+    let content: Content
+    let radius: CGFloat
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        let m = tokens.components
+        let shape = RoundedRectangle(cornerRadius: m?.cardRadius ?? radius, style: .continuous)
+        let width = m.map { contrast == .increased ? $0.borderWidthIncreased : $0.borderWidth } ?? 0
+        content.background(PalmhelmTheme.bubbleMe, in: shape)
+            .overlay(shape.strokeBorder(m == nil ? Color.clear : tokens.frame, lineWidth: width))
+    }
+}
+
+private struct PalmhelmInsetBoxView<Content: View>: View {
+    let content: Content
+    let fill: Color
+    let radius: CGFloat
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        let m = tokens.components
+        let box = RoundedRectangle(cornerRadius: m?.cardRadius ?? radius)
+        content.background(fill, in: box)
+            .overlay(box.strokeBorder(m == nil ? Color.clear : tokens.frame, lineWidth: m.map { contrast == .increased ? $0.borderWidthIncreased : $0.borderWidth } ?? 0))
+    }
+}
+
+/// 纸感墨线分隔线（替换 Divider）：纸感为 frame 色矩形（增强对比度加粗）；其余保持系统 Divider。
+struct PaperDivider: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        if let m = tokens.components {
+            Rectangle().fill(tokens.frame).frame(height: contrast == .increased ? m.borderWidthIncreased : m.borderWidth)
+        } else {
+            Divider()
+        }
+    }
+}
+
+
+/// Form 内开关的统一入口：分支只在 makeBody 内，主题切换不改变子树结构（O1-077 M1）。非纸感回落为 .automatic，与原先 Form 默认一致。
+private struct PalmhelmFormToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        if tokens.components != nil {
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(PaperToggleStyle())
+        } else {
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.automatic)
+        }
+    }
+}

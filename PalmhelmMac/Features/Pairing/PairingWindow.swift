@@ -103,13 +103,14 @@ struct PairingWindow: View {
             if settings.connectionMode == .remote { remoteNotice } else { localBody }
         }.palmhelmPageBackground()
         .onChange(of: settings.connectionMode) { _, mode in if mode == .remote { dismiss() } } // 切到远程：已打开的窗口立即关闭
+        .palmhelmDefaultButtons()
     }
 
     private var remoteNotice: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("配对新设备").font(.title2.weight(.bold))
             Text("远程模式下本机不提供 Bridge，不能给手机发配对码。").foregroundStyle(PalmhelmTheme.secondaryText)
-            HStack { Spacer(); Button("关闭") { dismiss() }.keyboardShortcut(.defaultAction) }
+            HStack { Spacer(); Button("关闭") { dismiss() }.keyboardShortcut(.defaultAction).palmhelmPaperPrimary() }
         }
         .padding(24)
         .frame(width: 420)
@@ -198,11 +199,11 @@ struct PairingWindow: View {
                             Text(Date(timeIntervalSince1970: Double(d.pairedT) / 1000).shown(date: .numeric, time: .shortened)).lineLimit(1).minimumScaleFactor(0.85).frame(width: Col.paired, alignment: .leading)
                             Text(d.lastSeenT.map { Date(timeIntervalSince1970: Double($0) / 1000).formatted(Date.relativeStyle(.named)) } ?? String(localized: "从未")).lineLimit(1).frame(width: Col.seen, alignment: .leading)
                             if !d.revoked, let p = d.permission {
-                                Picker("权限", selection: Binding(get: { p }, set: { v in Task { await setPermission(d, v) } })) {
-                                    Text("只读").tag(DevicePermission.readonly.rawValue)
-                                    Text("可控").tag(DevicePermission.control.rawValue)
-                                }
-                                .pickerStyle(.segmented).labelsHidden().frame(width: Col.permission)
+                                PalmhelmSegmentedPicker(title: "权限", options: [
+                                    (DevicePermission.readonly.rawValue, String(localized: "只读")),
+                                    (DevicePermission.control.rawValue, String(localized: "可控")),
+                                ], selection: Binding(get: { p }, set: { v in Task { await setPermission(d, v) } }), segmentWidth: nil)
+                                .labelsHidden().frame(width: Col.permission)
                                 .help("只读：只能看。可控：还能审批、发消息、在 Herdr 中显示")
                             } else {
                                 Color.clear.frame(width: Col.permission, height: 1)
@@ -210,7 +211,7 @@ struct PairingWindow: View {
                             let manage = ManageSourcesToggle.state(d, selfDeviceId: session.device?.id)
                             if manage.visible {
                                 Toggle("管理 GitHub 来源", isOn: Binding(get: { manage.isOn }, set: { v in Task { await setManage(d, v) } }))
-                                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                                    .labelsHidden().palmhelmSwitchStyle().controlSize(.small)
                                     .disabled(!manage.enabled)
                                     .help("允许这台设备添加或移除 GitHub 来源仓库。只能给可控、未暂停的设备打开；已暂停的设备可以关闭。")
                                     .frame(width: Col.manage, alignment: .leading)
@@ -219,7 +220,7 @@ struct PairingWindow: View {
                             }
                             Group {
                                 if removing.contains(d.id) { Text("移除中…").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
-                                else if !d.revoked { Button("移除") { Task { await remove(d) } }.tint(PalmhelmTheme.bad).controlSize(.small) }
+                                else if !d.revoked { Button("移除") { Task { await remove(d) } }.palmhelmPaperPrimary().tint(PalmhelmTheme.bad).controlSize(.small) }
                                 else { Color.clear.frame(height: 1) }
                             }
                             .frame(width: Col.action, alignment: .trailing)
