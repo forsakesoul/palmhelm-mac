@@ -16,31 +16,36 @@ final class IssueSourceSegmentPaperTests: XCTestCase {
     }
 
     func testRenderPaperSheetWithGitHubUnavailable() throws {
-        guard let dirPath = ProcessInfo.processInfo.environment["PALMHELM_ISSUE_SOURCE_SHOTS"] else { throw XCTSkip("set PALMHELM_ISSUE_SOURCE_SHOTS=<dir> to render the paper source-switch shot") }
+        guard let dirPath = ProcessInfo.processInfo.environment["PALMHELM_ISSUE_SOURCE_SHOTS"] else { throw XCTSkip("set PALMHELM_ISSUE_SOURCE_SHOTS=<dir> to render the paper source-switch shots") }
         let prior = PalmhelmThemeStore.shared.family
         PalmhelmThemeStore.shared.family = .paper
         defer { PalmhelmThemeStore.shared.family = prior }
         let dir = URL(fileURLWithPath: dirPath, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let options = try JSONDecoder().decode(IssueTaskOptions.self, from: Data(#"""
-        {"createSupported":false,"dispatchEnabled":true,
-         "github":{"available":false,"reason":null,"createSupported":false},
-         "sources":[],
-         "targets":[{"targetId":"target:a","label":"palmhelm-mac · design","destinationVersion":"abc","reason":null}],
-         "maxPromptUnits":8000}
-        """#.utf8))
-        let settings = EngineSettings(defaults: UserDefaults(suiteName: "palmhelm.shot.source.\(UUID().uuidString)")!)
-        let view = IssueTaskSheet(initialOptions: options, initialDraft: IssueTaskDraft(), onViewTask: { _ in })
-            .environment(MacSession()).environment(BridgeEngine(settings: settings)).environment(settings)
-        let host = NSHostingView(rootView: view.frame(width: 560, height: 420))
-        host.frame = NSRect(x: 0, y: 0, width: 560, height: 420)
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .aqua)
-        window.contentView = host
-        host.layoutSubtreeIfNeeded()
-        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: rep)
-        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent("issue-source-github-unavailable-paper-light.png"))
+        let github = { (available: Bool) in
+            available ? #""github":{"available":true,"reason":null,"createSupported":true},"sources":[{"sourceId":"0123456789abcdef","repo":"octo/handoff"}],"#
+                      : #""github":{"available":false,"reason":null,"createSupported":false},"sources":[],"#
+        }
+        for (available, manualSelected) in [(false, false), (false, true), (true, false)] {
+            let options = try JSONDecoder().decode(IssueTaskOptions.self, from: Data(("{\"createSupported\":\(available),\"dispatchEnabled\":true," + github(available) + #""targets":[{"targetId":"target:a","label":"palmhelm-mac · design","destinationVersion":"abc","reason":null}],"maxPromptUnits":8000}"#).utf8))
+            for dark in [false, true] {
+                let settings = EngineSettings(defaults: UserDefaults(suiteName: "palmhelm.shot.source.\(UUID().uuidString)")!)
+                var draft = IssueTaskDraft()
+                if manualSelected { draft.source = .manual }
+                let view = IssueTaskSheet(initialOptions: options, initialDraft: draft, onViewTask: { _ in })
+                    .environment(MacSession()).environment(BridgeEngine(settings: settings)).environment(settings)
+                let host = NSHostingView(rootView: view.frame(width: 560, height: 420))
+                host.frame = NSRect(x: 0, y: 0, width: 560, height: 420)
+                let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                window.contentView = host
+                host.layoutSubtreeIfNeeded()
+                let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                let name = "issue-source-github-\(available ? "available" : "unavailable")\(manualSelected ? "-manual-selected" : "")-paper-\(dark ? "dark" : "light").png"
+                try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: dir.appendingPathComponent(name))
+            }
+        }
     }
 }
