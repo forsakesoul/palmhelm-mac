@@ -193,6 +193,8 @@ private struct ThreadColumn: View {
     @State private var sendOptionsOpened: SendOptionsTicket?
     let threadId: String?
     @State private var composerError: LText?
+    /// #225：等用户确认「仍然发送」的动作；取消即丢弃，草稿原样保留。
+    @State private var pendingBackground: (() -> Void)?
     /// 输入法组字的发送准入：按钮 / 菜单 / Return 经 submit 统一询问它。
     @State private var composerGate = ComposerCompositionGate()
     @Environment(EngineSettings.self) private var settings
@@ -667,6 +669,7 @@ private struct ThreadColumn: View {
         .onAppear { MacLedgerTestHook.open = { ledger = session.ledgerScope(threadId) } }
         .onDisappear { MacLedgerTestHook.open = nil }
         #endif
+        .modifier(BackgroundConfirmDialog(pending: $pendingBackground))
         .confirmationDialog(resetRequest.map { String(localized: "解除 \($0.displayName) 的 Bridge 占用？") } ?? "", isPresented: Binding(get: { resetRequest != nil }, set: { if !$0 { resetRequest = nil } }), titleVisibility: .visible, presenting: resetRequest) { req in
             Button("解除占用", role: .destructive) {
                 resetRequest = nil
@@ -850,7 +853,10 @@ private struct ThreadColumn: View {
                 ComposerSendHint(hint: hint, agentName: agentName)
             }
             HStack(alignment: .bottom, spacing: 8) {
-                ComposerView(draft: draftBinding(t.id), attachments: attachmentsBinding(t.id), enabled: canEdit, placeholder: agent.map { String(localized: "直接发给 \($0)…") } ?? String(localized: "发给 \(t.projectName)…"), onSubmit: { submit(mode: primaryMode(agent, kind: t.kind)) }, onError: { composerError = $0 }, onSubmitCommand: { Task { composerError = nil; composerError = await session.commandReturn(threadId: t.id, agent: agent) } }, scope: session.draftKey(t.id), gate: composerGate, remote: settings.connectionMode == .remote)
+                ComposerView(draft: draftBinding(t.id), attachments: attachmentsBinding(t.id), enabled: canEdit, placeholder: agent.map { String(localized: "直接发给 \($0)…") } ?? String(localized: "发给 \(t.projectName)…"), onSubmit: { submit(mode: primaryMode(agent, kind: t.kind)) }, onError: { composerError = $0 }, onSubmitCommand: {
+                    let go = { Task { composerError = nil; composerError = await session.commandReturn(threadId: t.id, agent: agent) } }
+                    if session.composerNeedsBackgroundConfirm(threadId: t.id, agent: agent) { pendingBackground = { BackgroundConfirm.$granted.withValue(true) { _ = go() } } } else { _ = go() }
+                }, scope: session.draftKey(t.id), gate: composerGate, remote: settings.connectionMode == .remote)
                     .palmhelmComposerFrame()
                 SendControls(busy: busy, canSubmit: canSubmit(agent: agent), menuShown: sendMenuShown, steer: session.steerAvailability(threadId), direct: agent != nil, nativeSteer: session.nativeSteerEnabled(threadId), nativeSendNow: session.nativeSendNow(threadId), queueDeadline: t.capabilities?.queueDeadline == true, defaultDeadline: session.queueDeadlineDefaultApplies(threadId),
                              onPrimary: { submit(mode: primaryMode(agent, kind: t.kind)) }, onChoose: { submitMenu($0) })
@@ -919,10 +925,14 @@ private struct ThreadColumn: View {
         let agent = directAgent(threadId)
         guard canSubmit(agent: agent), let threadId else { return }
         composerError = nil
-        Task {
-            await session.submitComposer(threadId: threadId, agent: agent, mode: mode, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline)
-            autoRestore() // 冻结期间到达的拒绝事件在这里补做一次恢复检查
+        let go = {
+            Task {
+                await session.submitComposer(threadId: threadId, agent: agent, mode: mode, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline)
+                autoRestore() // 冻结期间到达的拒绝事件在这里补做一次恢复检查
+            }
         }
+        if session.composerNeedsBackgroundConfirm(threadId: threadId, agent: agent) { pendingBackground = { BackgroundConfirm.$granted.withValue(true) { _ = go() } }; return }
+        _ = go()
     }
 
     /// 下拉箭头只在目标工作中出现；直达与绑定目标一样（O1-325）。直达的「立即插入」按 Bridge 的 nativeSteer 判定，缺省灰掉。
@@ -976,7 +986,19 @@ private struct ThreadColumn: View {
     }
 }
 
+/// #225：空闲但有后台命令的会话，发送前的确认。文案来自 Kit；取消即丢弃动作。
+private struct BackgroundConfirmDialog: ViewModifier {
+    @SwiftUI.Binding var pending: (() -> Void)?
+    func body(content: Content) -> some View {
+        content.confirmationDialog(SendGuard.backgroundConfirmTitle, isPresented: SwiftUI.Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
+            Button(SendGuard.backgroundConfirmAction) { let go = pending; pending = nil; go?() }
+            Button("取消", role: .cancel) { pending = nil }
+        } message: { Text(SendGuard.backgroundConfirmMessage) }
+    }
+}
+
 struct RowView: View {
+    @State private var pendingBackground: (() -> Void)?
     /// 排队消息的操作（与行内按钮、点击对话框、辅助功能操作同一来源）：权威指令 + 本机 + 可控 + 支持时机；按原消息的路由判定（直达看原目标的 nativeSteer / nativeSendNow）。灰显项保留原因。
     fileprivate func queuedActionItems(_ c: ApiCommand) -> [QueuedActionItem] {
         let mine = c.origin == "api" && c.device?.id == session.device?.id && session.canControl
@@ -992,6 +1014,11 @@ struct RowView: View {
     fileprivate func run(_ action: QueuedAction, _ c: ApiCommand) {
         // 灰显或已不可用的操作一律不发请求（行内、对话框、AX 共用这一道复核）。
         guard queuedActionList(c).contains(action) else { return }
+        // #225：过期行重新发送与失败行“重试”同一口径：需要确认就弹同一个框，确认后放行这一次。
+        if action == .resend, session.resendExpiredNeedsBackgroundConfirm(c) {
+            pendingBackground = { BackgroundConfirm.$granted.withValue(true) { _ = Task { await session.resendExpired(c) } } }
+            return
+        }
         Task {
             switch action {
             case .withdraw: await session.withdrawQueued(c)
@@ -1062,12 +1089,15 @@ struct RowView: View {
                         Text(st.label).font(.caption2).foregroundStyle(st.phase == .failed || st.phase == .rejected ? PalmhelmTheme.bad : PalmhelmTheme.warn)
                     }
                     if st.phase == .failed, queued == nil, let target = m.targetId { // 失败：按原文与原附件重新发送（#57）；未归属的失败只给「恢复到输入框」
-                        Button("重试") { Task { await session.resendFailed(m, threadId: target) } }.buttonStyle(.link).font(.caption2).disabled(!session.canControl)
+                        Button("重试") {
+                            let go = { Task { await session.resendFailed(m, threadId: target) } }
+                            if session.resendNeedsBackgroundConfirm(m) { pendingBackground = { BackgroundConfirm.$granted.withValue(true) { _ = go() } } } else { _ = go() }
+                        }.buttonStyle(.link).font(.caption2).disabled(!session.canControl)
                     }
                     if let onRestore, m.error != nil, m.eventKey != nil, !m.restored, !m.draft.isEmpty || !m.attachmentPaths.isEmpty {
                         Button("恢复到输入框") { onRestore(m) }.buttonStyle(.link).font(.caption2).disabled(!restoreEnabled)
                     }
-                }
+                }.modifier(BackgroundConfirmDialog(pending: $pendingBackground))
             }
         case .command(let c):
             HStack(alignment: .bottom) { Spacer(minLength: 120)
@@ -1075,7 +1105,7 @@ struct RowView: View {
                     queuedStatus(c)
                     Text("我 · \(InboundOrigin(rawValue: c.origin)?.label ?? c.origin)").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     queuedInteractive(MarkdownText(text: c.text, copy: MarkdownCopySource.whole(c.text, partial: c.truncated)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).palmhelmMeBubble(radius: 12), c)
-                }
+                }.modifier(BackgroundConfirmDialog(pending: $pendingBackground))
             }
         case .receipt(let r):
             if ReceiptText.isSystem(r) {

@@ -400,7 +400,7 @@ struct TargetRowView: View, Equatable {
         let _ = { RailProbe.rowBodies += 1 }()
         let r = row
         let kind = r.activity // 运行中标识只经 session 推导，与对话 chip、底部提示同一口径
-        let thirdAt = { (now: Date) in subtitleOverride ?? r.reason ?? [ThreadActivity.describe(kind: kind, since: r.workingSince, now: now), r.place.isEmpty ? nil : r.place, r.branch].compactMap { $0 }.joined(separator: " · ") }
+        let thirdAt = { (now: Date) in subtitleOverride ?? r.reason ?? [(kind == .idle ? r.backgroundLabel : nil) ?? ThreadActivity.describe(kind: kind, since: r.workingSince, now: now), r.place.isEmpty ? nil : r.place, r.branch].compactMap { $0 }.joined(separator: " · ") }
         Button { session.selectTarget(r.id) } label: {
             HStack(alignment: .top, spacing: 8) {
                 Text(r.badgeText).font(.system(size: 10, weight: .bold)).foregroundStyle(.white) // 角色色固定，字固定白
