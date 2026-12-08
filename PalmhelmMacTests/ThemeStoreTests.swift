@@ -48,6 +48,17 @@ final class ThemeStoreTests: XCTestCase {
         XCTAssertNil(applied[1], "跟随系统 = 清掉应用级外观")
     }
 
+    func testDockIconFollowsFamily() {
+        var applied: [PalmhelmThemeFamily] = []
+        let suite = "palmhelm.test.theme.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let s = PalmhelmThemeStore(defaults: UserDefaults(suiteName: suite)!)
+        s.applyDockIcon = { applied.append($0) }
+        s.family = .paper
+        s.family = .deepSea
+        XCTAssertEqual(applied, [.paper, .deepSea])
+    }
+
     func testObservationFiresOnFamilyChangeWithoutRebuild() {
         let (s, _, suite) = store()
         defer { UserDefaults().removePersistentDomain(forName: suite) }
