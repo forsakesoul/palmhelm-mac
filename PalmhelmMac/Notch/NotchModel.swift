@@ -25,7 +25,8 @@ enum NotchRules {
         case .working: return String(localized: "工作中 \(running) 个")
         case .waiting:
             guard let r = remaining else { return String(localized: "待答") }
-            return String(localized: "\(pending) 条待答，\(r / 60) 分 \(r % 60) 秒后超时") + (pending > 1 ? String(localized: "，最近一条") : "")
+            let left = r >= 3600 ? String(localized: "\(pending) 条待答，\(r / 3600) 小时 \(r % 3600 / 60) 分后超时") : String(localized: "\(pending) 条待答，\(r / 60) 分 \(r % 60) 秒后超时")
+            return left + (pending > 1 ? String(localized: "，最近一条") : "")
         }
     }
 
