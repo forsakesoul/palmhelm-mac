@@ -24,18 +24,35 @@ private struct PendingCardShell<Reading: View, Actions: View>: View {
     @ViewBuilder let reading: Reading
     @ViewBuilder let actions: Actions
 
+    /// 有 held 记录（#253：提交中 / 送达待确认 / 核对中 / 没有送达 / 刚结算）时，状态行以状态机的文案与色调为准。
+    private var held: (text: String, tone: AnyShapeStyle, canRetry: Bool)? {
+        guard let r = session.submissionRecord(approval.id) else { return nil }
+        let d = r.display
+        return (d.text, Self.tone(d.tone), d.canRetry)
+    }
+    private static func tone(_ t: SubmissionTone) -> AnyShapeStyle {
+        switch t {
+        case .secondary: PalmhelmTheme.secondaryColorText
+        case .warn, .noteWarn: AnyShapeStyle(PalmhelmTheme.warn)
+        case .bad: AnyShapeStyle(PalmhelmTheme.bad)
+        case .note: AnyShapeStyle(PalmhelmTheme.ok)
+        }
+    }
+
     var body: some View {
+        let shown = held.map { (text: $0.text, tone: $0.tone) } ?? status
         VStack(alignment: .leading, spacing: 10) {
             RequestHeader(approval: approval)
             reading
             Divider()
             actions
             HStack(alignment: .top, spacing: 6) {
-                Label { Text(status.text).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "info.circle") }
-                    .font(.caption2).foregroundStyle(status.tone)
+                Label { Text(shown.text).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "info.circle") }
+                    .font(.caption2).foregroundStyle(shown.tone)
                 Spacer(minLength: 4)
                 ApprovalCountdown(expiresT: approval.expiresT, font: .caption2, urgentBelow: 60, urgent: PalmhelmTheme.bad, normal: .secondary, label: String(localized: "后交回终端"))
             }
+            if held?.canRetry == true { Button("重试") { Task { await session.retrySubmission(approval) } }.controlSize(.small) } // 先核对，没送达才重投，不会自动重发
             if let e = session.decideError[approval.id] { Text(e.text).font(.caption2).foregroundStyle(PalmhelmTheme.bad) }
         }
         .card()
@@ -69,7 +86,9 @@ struct ApprovalCard: View {
     // 拒绝理由在 Session（连接身份 + requestId）：卡在侧栏 / 详情之间切换、重建都不丢
     private var reason: String { session.reason(approval, .approvalDeny) }
     private var reasonBinding: SwiftUI.Binding<String> { SwiftUI.Binding(get: { session.reason(approval, .approvalDeny) }, set: { session.setReason($0, approval, .approvalDeny) }) }
-    private var busy: Bool { session.deciding.contains(approval.id) }
+    /// 有 held 记录就锁住按钮与输入：界面内容与已发出的内容一致（A1-107 F1），状态在 Session，视图重建不丢。
+    private var busy: Bool { session.submissionRecord(approval.id) != nil }
+    private var submitting: Bool { session.submissionRecord(approval.id)?.phase == .submitting }
     /// 全局最早的待答才响应 ⌘↩，避免多张卡同时绑定同一快捷键。
     private var isTop: Bool { session.pendingApprovals.first?.id == approval.id }
     private var options: ApprovalText.OptionPresentation { ApprovalText.presentation(of: approval.displayOptions) }
@@ -137,7 +156,6 @@ struct ApprovalCard: View {
     }
 
     private var status: (text: String, tone: AnyShapeStyle) {
-        if busy { return (String(localized: "提交中…"), PalmhelmTheme.secondaryColorText) }
         if let r = readOnlyStatus(session) { return r }
         return (String(localized: "超时自动交回终端 · 本期只允许一次，不记住规则"), PalmhelmTheme.secondaryColorText)
     }
@@ -157,7 +175,9 @@ struct MacQuestionCard: View {
     @State private var focus = 0 // 正在作答的题；其余收成一行摘要
     @State private var writing: Set<Int> = []
     @State private var note: LText? // 提交前复核给的说明（离线 / 已处理 / 题目变了…）：草稿一律保留
-    private var busy: Bool { session.deciding.contains(approval.id) }
+    /// 有 held 记录就锁住按钮与输入：界面内容与已发出的内容一致（A1-107 F1），状态在 Session，视图重建不丢。
+    private var busy: Bool { session.submissionRecord(approval.id) != nil }
+    private var submitting: Bool { session.submissionRecord(approval.id)?.phase == .submitting }
     private let purple = Color(red: 0.43, green: 0.29, blue: 0.79)
     private var count: Int { draft?.questions.count ?? approval.questionCount ?? 1 }
 
@@ -178,7 +198,7 @@ struct MacQuestionCard: View {
         } actions: {
             MacActionRow {
                 Button("交回终端") { Task { await session.release(approval) } }
-                Button(busy ? String(localized: "提交中…") : String(localized: "提交答案")) { submit() }
+                Button(submitting ? String(localized: "提交中…") : String(localized: "提交答案")) { submit() }
                     .buttonStyle(.palmhelmProminent).disabled(draft?.answers == nil)
             }
             .disabled(busy || !session.canControl)
@@ -304,7 +324,9 @@ struct MacPlanCard: View {
     private var reason: String { session.reason(approval, .planRevise) }
     private var reasonBinding: SwiftUI.Binding<String> { SwiftUI.Binding(get: { session.reason(approval, .planRevise) }, set: { session.setReason($0, approval, .planRevise) }) }
     @State private var revealNote: (ok: Bool, message: LText)?
-    private var busy: Bool { session.deciding.contains(approval.id) }
+    /// 有 held 记录就锁住按钮与输入：界面内容与已发出的内容一致（A1-107 F1），状态在 Session，视图重建不丢。
+    private var busy: Bool { session.submissionRecord(approval.id) != nil }
+    private var submitting: Bool { session.submissionRecord(approval.id)?.phase == .submitting }
     // 只有 exact 归属才解析目标：未登记 / 推测的显示名可能和某个登记项目同名（A1-103 F4）
     private var exactTarget: TargetSummary? { approval.attribution == ApprovalAttribution.exact.rawValue ? session.target(forApproval: approval) : nil }
 
@@ -340,7 +362,7 @@ struct MacPlanCard: View {
                     Text("不填会请 agent 自己复查后重新提交").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     MacActionRow {
                         Button("取消") { editing = false } // 不发请求，草稿留着
-                        Button(busy ? String(localized: "提交中…") : String(localized: "提交打回")) { submitRevise() }
+                        Button(submitting ? String(localized: "提交中…") : String(localized: "提交打回")) { submitRevise() }
                             .buttonStyle(.palmhelmProminent).disabled(ApprovalMessage.isTooLong(reason))
                     }
                     .disabled(busy || !session.canControl)

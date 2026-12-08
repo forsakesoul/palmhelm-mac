@@ -304,7 +304,9 @@ final class MacSession {
     /// 请求详情当前是否有效：卡已处理 / 过期 / 撤回就回到线程工作区，不停在旧卡上。
     var activeRequest: ApprovalView? {
         _ = timeValidityVersion
-        guard let id = selectedRequest, let a = approvals[id], a.isPending(now: currentDate) else { return nil }
+        guard let id = selectedRequest else { return nil }
+        if let held = heldApprovals().first(where: { $0.id == id }) { return held } // 送达待确认等 held 的卡：详情页继续显示它的状态（#253）
+        guard let a = approvals[id], a.isPending(now: currentDate) else { return nil }
         return a
     }
 
@@ -473,8 +475,7 @@ final class MacSession {
     var usageError: LText?
     /// 用量页「账户额度」所选账户（provider|accountId；会话内保持，不写盘）。O1-368：不因数值变化或暂时失败抢回默认。
     var usageAccountKey: String?
-    /// 正在提交决定的审批 id 与最近一次失败原因：主窗口卡片与刘海共用，避免两处连点同一项。
-    var deciding: Set<String> = []
+    /// 最近一次提交失败的原因：主窗口卡片与刘海共用。“正在提交”由 `submissions`（#253）表达，避免两处连点同一项。
     var decideError: [String: LText] = [:]
     /// 切换目标：受理后要拉到权威 state 确认新绑定才算完成；确认失败/超时保持不可发送，直到下一次成功同步。
     enum SwitchState: Equatable { case idle, pending, failed(LText) }
@@ -914,23 +915,25 @@ final class MacSession {
         // 普通审批过期后不再发请求（O1-341 R3）：提交那一刻按当前时刻判断（生产里 currentDate 就是真实时钟，测试可注入）
         if let why = Self.submitBlock(a, current: approvals[a.id], now: currentDate) { decideError[a.id] = why; return }
         if let o = decideOverride { await o(a, decision); return }
-        guard let endpoint, let token, !deciding.contains(a.id) else { return }
+        guard (endpoint != nil && token != nil) || pendingCallOverride != nil else { return }
         guard canControl else { decideError[a.id] = LText(Self.readOnlyNote); return } // 只读本地先拦（Bridge 仍会 403）
         if let message, ApprovalMessage.isTooLong(message) { decideError[a.id] = LText(String(localized: "原因超过 \(ApprovalMessage.maxUTF16) 字，请缩短")); return }
+        let choice: SubmissionChoice = decision == .deny ? .deny(reason: message) : .allowOnce
+        guard let key = beginSubmission(a, choice) else { return } // 同一条已有未结提交：不发请求
         let gen = sessionGen
-        deciding.insert(a.id); defer { if gen == sessionGen { deciding.remove(a.id) } }
         decideError[a.id] = nil
-        do {
-            let r = try await BridgeClient(endpoint: endpoint, token: token).decide(approvalId: a.id, decision: decision, message: message)
+        switch await postTracked(key, choice) {
+        case .success(let r):
             guard gen == sessionGen else { return }
             var done = a; done.status = r.status; approvals[a.id] = done
             if decision == .deny {
                 let gave = message?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                 note(LText(!gave ? String(localized: "已拒绝") : r.messageProjected == true ? String(localized: "已拒绝 · 原因未按原文提交，随决定提交的是「\(r.message ?? String(localized: "Palmhelm 拒绝"))」") : r.message == nil ? String(localized: "已拒绝 · 这个 Bridge 版本不转达原因") : String(localized: "已拒绝 · 原因已随决定提交（由钩子转达，不保证 agent 已读到）")))
             } else { note(LText(String(localized: "已允许一次"))) }
-        } catch {
+        case .failure(let error):
             await reloadApprovals()
             guard gen == sessionGen else { return }
+            if await settleAfterFailure(key, error) { return }
             if approvals[a.id]?.isPending(now: currentDate) == true { decideError[a.id] = LText(String(localized: "提交失败 · \(Self.describe(error))")) }
             else { note(LText(String(localized: "这一条已在别处处理、过期或撤回")), warn: true) } // 卡已撤下：卡外说明（A1-107 F3）
         }
@@ -951,18 +954,18 @@ final class MacSession {
 
     @discardableResult
     func answer(_ a: ApprovalView, _ answers: [QuestionAnswer]) async -> Bool {
-        await submitPending(a, op: "answer", { try await $0.answer(approvalId: a.id, answers: answers) }) { _ in LText(String(localized: "答案已提交（由钩子转达给 agent）")) }
+        await submitPending(a, .answer(answers)) { _ in LText(String(localized: "答案已提交（由钩子转达给 agent）")) }
     }
 
     @discardableResult
     func revise(_ a: ApprovalView, message: String?) async -> Bool {
         if let message, ApprovalMessage.isTooLong(message) { decideError[a.id] = LText(String(localized: "理由超过 \(ApprovalMessage.maxUTF16) 字，请缩短")); return false }
-        return await submitPending(a, op: "revise", { try await $0.revise(approvalId: a.id, message: message) }) { r in LText(ApprovalText.reviseHint(r.hint) ?? String(localized: "已打回，理由已随决定提交")) }
+        return await submitPending(a, .revise(reason: message)) { r in LText(ApprovalText.reviseHint(r.hint) ?? String(localized: "已打回，理由已随决定提交")) }
     }
 
     @discardableResult
     func release(_ a: ApprovalView) async -> Bool {
-        await submitPending(a, op: "release", { try await $0.release(approvalId: a.id) }) { _ in LText(String(localized: "已交回终端")) }
+        await submitPending(a, .release) { _ in LText(String(localized: "已交回终端")) }
     }
 
     /// 提交前的有效性：传入的请求与当前登记的同一条都必须存在且按此刻仍是待答；当前事实缺失（已移除）按不可提交，不当成有效。
@@ -1035,6 +1038,12 @@ final class MacSession {
         return await approvalDetail(id)
     }
 
+    /// 提交没成功时给卡片的说明：进入送达待确认 / 被拒收等状态时与卡片同一句（Kit 文案）；确定性失败没有记录，仍用原失败文案。
+    private func keptText(_ a: ApprovalView, fallback: String) -> LText {
+        if let held = submissionRecord(a.id) { return LText(held.display.text) }
+        return decideError[a.id] ?? LText(fallback)
+    }
+
     /// 提交提问答案：先复核（含题目与草稿一致），再走 answer（沿用 submitPending 的单飞与 sessionGen）。
     func submitQuestion(_ a: ApprovalView, _ d: QuestionDraft) async -> RequestSubmit {
         guard d.answers != nil else { return .kept(LText(String(localized: "还有题没答完"))) }
@@ -1047,7 +1056,7 @@ final class MacSession {
             guard let qs = fresh.body?.questions, !qs.isEmpty else { return .kept(LText(String(localized: "没能重新取到问题，草稿已保留，请稍后重试"))) }
             guard qs == d.questions else { return .changed(qs) }
             guard let answers = d.answers else { return .kept(LText(String(localized: "还有题没答完"))) }
-            return await answer(a, answers) ? .submitted : .kept(decideError[a.id] ?? LText(String(localized: "提交失败，草稿已保留")))
+            return await answer(a, answers) ? .submitted : .kept(keptText(a, fallback: String(localized: "提交失败，草稿已保留")))
         }
     }
 
@@ -1059,36 +1068,211 @@ final class MacSession {
         submittingRequests.insert(key); defer { submittingRequests.remove(key) }
         switch await recheck(a) {
         case .failure(let r): return r
-        case .success: return await revise(a, message: message) ? .submitted : .kept(decideError[a.id] ?? LText(String(localized: "提交失败，理由已保留")))
+        case .success: return await revise(a, message: message) ? .submitted : .kept(keptText(a, fallback: String(localized: "提交失败，理由已保留")))
         }
     }
 
-    private func submitPending(_ a: ApprovalView, op: String, _ call: @Sendable (BridgeClient) async throws -> DecisionResponse, done: (DecisionResponse) -> LText) async -> Bool {
-        guard (endpoint != nil && token != nil) || pendingCallOverride != nil, !deciding.contains(a.id) else { return false }
+    private func submitPending(_ a: ApprovalView, _ choice: SubmissionChoice, done: (DecisionResponse) -> LText) async -> Bool {
+        guard (endpoint != nil && token != nil) || pendingCallOverride != nil else { return false }
         guard canControl else { decideError[a.id] = LText(Self.readOnlyNote); return false }
         // 提交那一刻按当前时刻与当前请求事实复核：E 前取到的操作闭包在 E 后执行也不进任何传输（answer / revise / release 共用）。
         if let why = Self.submitBlock(a, current: approvals[a.id], now: currentDate) { decideError[a.id] = why; return false }
+        guard let key = beginSubmission(a, choice) else { return false }
         let gen = sessionGen // 期间忘记配对 / 换了连接：旧结果一律不写（A1-099 F2）
-        deciding.insert(a.id); defer { if gen == sessionGen { deciding.remove(a.id) } }
         decideError[a.id] = nil
-        do {
-            let r: DecisionResponse
-            if let o = pendingCallOverride { r = try await o(op) } else if let endpoint, let token { r = try await call(BridgeClient(endpoint: endpoint, token: token)) } else { return false }
+        switch await postTracked(key, choice) {
+        case .success(let r):
             guard gen == sessionGen else { return false }
             var x = a; x.status = r.status; approvals[a.id] = x
             note(done(r))
             return true
-        } catch {
+        case .failure(let error):
             guard gen == sessionGen else { return false }
             await reloadApprovals()
             guard gen == sessionGen else { return false }
+            if await settleAfterFailure(key, error) { return false }
             // 卡片已按 Bridge 状态撤下：说明放到卡外（主窗口与铃铛都显示），否则写进已不存在的卡里没人看得到（A1-107 F3）
             guard approvals[a.id]?.isPending(now: currentDate) == true else { note(LText(String(localized: "这一条已在别处处理、过期或撤回")), warn: true); return false }
-            if case BridgeError.http(409) = error { decideError[a.id] = LText(String(localized: "已在别处处理、过期或撤回")) }
-            else if case BridgeError.http(400) = error { decideError[a.id] = LText(String(localized: "答案不完整，或选项已不可用；草稿已保留")) }
+            if case BridgeError.http(400) = error { decideError[a.id] = LText(String(localized: "答案不完整，或选项已不可用；草稿已保留")) }
             else { decideError[a.id] = LText(String(localized: "提交失败 · \(Self.describe(error))，草稿已保留")) }
             return false
         }
+    }
+
+    // MARK: #253 送达待确认
+
+    /// 四种提交（允许/拒绝、作答、打回、交回终端）的「送达待确认」状态机，取代原来的 `deciding` 集合。只放内存：理由与作答是私有内容，不落盘。
+    /// `pendingApprovals`（刘海、计数、门禁）不读它；只有收件箱列表、请求详情页和卡片读。
+    private(set) var submissions = ApprovalSubmissions()
+    /// 测试接缝：核对请求（缺省走真实 BridgeClient.approvalDetail，不经带 try? 的 approvalDetail 包装）。
+    var reconcileDetailOverride: (@Sendable (String) async throws -> ApprovalDetail)?
+
+    /// 当前连接所用令牌的前缀（`<deviceId>.<secret>`）。不能用 selfDeviceId：远程模式下那不是当前连接用的设备。
+    private var submissionDeviceId: String { token.flatMap { $0.split(separator: ".", maxSplits: 1).first.map(String.init) } ?? "" }
+    private func submissionKey(_ id: String) -> SubmissionKey { SubmissionKey(scope: connectionId, deviceId: submissionDeviceId, approvalId: id) }
+    private func beginSubmission(_ a: ApprovalView, _ choice: SubmissionChoice) -> SubmissionKey? {
+        let key = submissionKey(a.id)
+        return submissions.submit(key, choice: choice, view: a) == .started ? key : nil
+    }
+    /// 卡片 / 刘海的 busy：该 id 有未结记录（提交中、送达待确认、核对中、可重试）。
+    func hasOpenSubmission(_ id: String) -> Bool { submissions.hasOpenRecord(scope: connectionId, approvalId: id) }
+    /// 展示期内的记录（含刚结算的结果）；卡片据此显示状态、禁用按钮。
+    func submissionRecord(_ id: String) -> SubmissionRecord? {
+        let key = submissionKey(id)
+        return submissions.isHeld(key, now: currentDate) ? submissions.record(key) : nil
+    }
+
+    private static func opName(_ c: SubmissionChoice) -> String {
+        switch c { case .allowOnce, .deny: "decide"; case .answer: "answer"; case .revise: "revise"; case .release: "release" }
+    }
+    private func send(_ choice: SubmissionChoice, _ c: BridgeClient, _ id: String) async throws -> DecisionResponse {
+        switch choice {
+        case .allowOnce: try await c.decide(approvalId: id, decision: .allowOnce, message: nil)
+        case .deny(let m): try await c.decide(approvalId: id, decision: .deny, message: m)
+        case .answer(let a): try await c.answer(approvalId: id, answers: a)
+        case .revise(let m): try await c.revise(approvalId: id, message: m)
+        case .release: try await c.release(approvalId: id)
+        }
+    }
+
+    /// 发出 POST 并把结果报给状态机（首次提交与重投共用）：401 → unauthorized；409 → conflict；其他确定性 4xx（含 403 read_only）→ definitive；
+    /// 其余（超时、断线、5xx、解码失败、取消）→ transport。每个出口都回报一次，记录不会停在 submitting。
+    private func postTracked(_ key: SubmissionKey, _ choice: SubmissionChoice) async -> Result<DecisionResponse, Error> {
+        guard !Task.isCancelled else { submissions.transport(key); return .failure(CancellationError()) }
+        do {
+            let r: DecisionResponse
+            if let o = pendingCallOverride { r = try await o(Self.opName(choice)) }
+            else if let endpoint, let token { r = try await send(choice, BridgeClient(endpoint: endpoint, token: token), key.approvalId) }
+            else { throw BridgeError.badURL } // 没有连接凭据：请求未发出（确定性）
+            submissions.ok(key, r, now: currentDate)
+            scheduleSubmissionPrune()
+            return .success(r)
+        } catch {
+            switch error {
+            case BridgeError.http(401):
+                submissions.unauthorized(key, now: currentDate)
+                if isRemoteAuthLost(error) { handleRemoteAuthLost() }
+            case BridgeError.http(409): submissions.conflict(key)
+            default: if Self.definitiveSubmission(error) { submissions.definitive(key) } else { submissions.transport(key) }
+            }
+            return .failure(error)
+        }
+    }
+    /// Bridge 明确拒绝或本地未发出：零写入，可回到原失败文案；超时、断线、5xx、解码失败不算。
+    private static func definitiveSubmission(_ error: Error) -> Bool {
+        guard let b = error as? BridgeError else { return false }
+        switch b {
+        case .badURL, .plaintextRefused, .messageTooLong: return true
+        case .http(let s): return [400, 401, 403, 404, 409, 422].contains(s)
+        case .decoding: return false
+        }
+    }
+
+    /// POST 失败后的收尾：409 立即核对一次 detail；传输类失败保留为“送达待确认”。返回 true 表示卡片已显示状态机的文案，不再写原来的失败说明。
+    private func settleAfterFailure(_ key: SubmissionKey, _ error: Error) async -> Bool {
+        if submissions.record(key)?.phase == .reconciling { await reconcileOne(key); decideError[key.approvalId] = nil; return true }
+        if submissions.hasOpenRecord(scope: key.scope, approvalId: key.approvalId) { decideError[key.approvalId] = nil; return true }
+        if submissions.record(key)?.isSettled == true { decideError[key.approvalId] = nil; announceSettled(key); return true } // 401 已结算为设备失效：只显示状态机的文案，不再写“提交失败”
+        return false
+    }
+
+    /// 用 `BridgeClient.approvalDetail` 直接核对（分得清 401 与传输失败）。调用前记录须已在 reconciling。
+    @discardableResult
+    private func reconcileOne(_ key: SubmissionKey) async -> (action: ReconcileAction, detail: ApprovalDetail?) {
+        let detail: ApprovalDetail
+        do {
+            if let reconcileDetailOverride { detail = try await reconcileDetailOverride(key.approvalId) }
+            else if let endpoint, let token { detail = try await BridgeClient(endpoint: endpoint, token: token).approvalDetail(id: key.approvalId) }
+            else { submissions.reconcileFailed(key); return (.none, nil) }
+        } catch {
+            switch error {
+            case BridgeError.http(401), BridgeError.http(403):
+                submissions.unauthorized(key, now: currentDate)
+                if isRemoteAuthLost(error) { handleRemoteAuthLost() }
+            case BridgeError.http(404): submissions.notFound(key, now: currentDate)
+            default: submissions.reconcileFailed(key)
+            }
+            announceSettled(key)
+            return (.none, nil)
+        }
+        let action = submissions.reconciled(key, view: detail.view, now: currentDate)
+        announceSettled(key)
+        return (action, detail)
+    }
+
+    /// 核对得出结果后的卡外说明（沿用 note）；卡片自己也显示同一句，展示期过后移除。
+    private func announceSettled(_ key: SubmissionKey) {
+        guard let r = submissions.record(key), r.isSettled else { return }
+        scheduleSubmissionPrune()
+        let d = r.display
+        switch d.tone {
+        case .note: note(LText(d.text))
+        case .noteWarn, .bad: note(LText(d.text), warn: true)
+        case .secondary, .warn: break
+        }
+    }
+    private func scheduleSubmissionPrune() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(ApprovalSubmissions.settledDisplay + 0.1))
+            guard let self else { return }
+            submissions.prune(now: currentDate)
+        }
+    }
+
+    /// 重连后自动核对：unconfirmed 全部核对；retryable 只核对“已不在 pending 列表里”的（别处已处理或已过期会自动结算），仍在 pending 里的由用户点重试。
+    func reconcileSubmissions() async {
+        let scope = connectionId
+        let pending = Set(approvals.values.filter { $0.isPending(now: currentDate) }.map(\.id))
+        var keys = submissions.unconfirmed(scope: scope)
+        keys += submissions.retryable(scope: scope).filter { !pending.contains($0.approvalId) }
+        for k in keys where submissions.beginReconcile(k) { await reconcileOne(k) }
+    }
+    private func reconcileSubmissionsIfNeeded() {
+        let scope = connectionId
+        guard !submissions.unconfirmed(scope: scope).isEmpty || !submissions.retryable(scope: scope).isEmpty else { return }
+        Task { [weak self] in await self?.reconcileSubmissions() }
+    }
+
+    /// 卡片上的“重试”：先核对，核对仍为 pending 且未到期才重投同一个选择；用户点击是唯一的重投来源。
+    /// 作答与打回重投前走各自的复核（submitQuestion / submitRevise 同一条 recheck）。
+    func retrySubmission(_ a: ApprovalView) async {
+        let key = submissionKey(a.id) // 不依赖 approvals：目标端已处理、列表重拉后这条已不在，仍要能核对
+        guard submissions.retry(key) else { return }
+        let (action, detail) = await reconcileOne(key)
+        if case .resubmit(let choice) = action { await resubmit(key, a, choice, detail) } // 重投必须回报一个 POST 结果，每条出口都落在 definitive / postTracked 上
+        await reloadApprovals()
+    }
+    private func resubmit(_ key: SubmissionKey, _ a: ApprovalView, _ choice: SubmissionChoice, _ detail: ApprovalDetail?) async {
+        if case .answer = choice { // 题目变了就清空作答，不拿旧答案重投
+            guard let qs = detail?.body?.questions, !qs.isEmpty else {
+                submissions.definitive(key); decideError[a.id] = LText(String(localized: "没能重新取到问题，草稿已保留，请稍后重试")); return
+            }
+            guard qs == questionDraft(a)?.questions else {
+                submissions.definitive(key); setQuestionDraft(nil, for: a)
+                decideError[a.id] = LText(String(localized: "问题内容变了，请按新的题目重新作答")); return
+            }
+        }
+        guard canControl else { submissions.definitive(key); decideError[a.id] = LText(Self.readOnlyNote); return }
+        switch await postTracked(key, choice) {
+        case .success(let r):
+            var x = a; x.status = r.status; approvals[a.id] = x
+            decideError[a.id] = nil
+            if let text = submissions.record(key)?.display.text { note(LText(text)) }
+        case .failure(let error):
+            if await settleAfterFailure(key, error) { return }
+            decideError[a.id] = LText(String(localized: "提交失败 · \(Self.describe(error))，草稿已保留"))
+        }
+    }
+
+    // MARK: held 投影（只并入收件箱列表与请求详情页，不并入 pendingApprovals）
+
+    func heldApprovals() -> [ApprovalView] { submissions.held(scope: connectionId, now: currentDate).map(\.view) }
+    /// 一组待处理卡并入 held：同一 id 同时在 held 和 pending 里时只留 held 那张。
+    func withHeld(_ pending: [ApprovalView]) -> [ApprovalView] {
+        let held = heldApprovals()
+        guard !held.isEmpty else { return pending }
+        let ids = Set(held.map(\.id))
+        return pending.filter { !ids.contains($0.id) } + held
     }
 
     @discardableResult
@@ -1296,7 +1480,7 @@ final class MacSession {
         hookSequences = [:]
         searching = false // 旧代次的搜索结果已按代次丢弃，在途标记随之放掉
         leaveLocated() // 停机 / 换连接：定位与 pin 一并退出，迟到的定位响应因代次变化被丢弃
-        deciding = [] // 旧代次的提交不再归还 busy（defer 按代次判断），这里统一放掉，断连后可重试
+        submissions.abandonInFlight(scope: connectionId) // 代次变化：在途提交记为传输未确认，重连后核对；记录不随断连清除（#253）
         for (k, v) in reminderSends where v.busy { reminderSends[k] = ReminderSend(sendId: v.sendId, busy: false, blocked: nil, interrupted: true) } // 提醒卡发送中断连：放掉 busy，标「结果未知」，旧任务返回时因代次变化不再覆盖
         streamTask?.cancel()
         streamTask = nil
@@ -1327,6 +1511,7 @@ final class MacSession {
         } catch {
             guard gen == sessionGen, !(error is CancellationError) else { return }
             if case BridgeError.http(let code) = error, code == 401 || code == 403 {
+                submissions.authLost(scope: connectionId, now: currentDate) // 令牌已不被接受：未结提交一律结算为“设备失效”，不再等重连
                 refreshAuthFailed = true // 令牌无效 / 设备已撤销：需要重新自配对（远程的会话清理已在 fetchState 完成）
             }
             link = .offline(LText(Self.describe(error)))
@@ -1343,7 +1528,9 @@ final class MacSession {
     /// 远程 Mac 已移除本机或令牌失效：清掉令牌、端点、审批与设备，停止事件流（不再每 3 秒重连），由用户重新配对。
     /// 降权（权限变为只读）不是撤销，不进入这里。
     private func handleRemoteAuthLost() {
-        forget()
+        submissions.authLost(scope: connectionId, now: currentDate) // 先结算再忘记：卡片继续显示“设备失效”到展示期结束
+        scheduleSubmissionPrune()
+        forget(keepSubmissions: true)
         link = .offline(LText(String(localized: "远程 Mac 已移除本机或令牌已失效，请重新配对")))
         onConnectionForgotten?() // 固定的审批卡与提示属于旧连接：由界面层一并重置（普通断线不走这里）
     }
@@ -1474,6 +1661,7 @@ final class MacSession {
         fixSelection()
         pruneRequestDrafts()
         if case .failed = switchState { switchState = .idle } // 一次成功的权威同步清除“绑定未确认”
+        reconcileSubmissionsIfNeeded() // 拿到权威 state：自动核对送达待确认的提交（#253）
     }
 
     /// 选中目标/线程按当前 targets 校验：目标消失就回到当前绑定或第一个；不每次同步强制跳回绑定，免得打断用户看别的目标。
@@ -3011,7 +3199,8 @@ final class MacSession {
         return ThreadRow.fallback(history: threadHistory(threadId), commands: Array(cmds), window: commandWindow, sent: mine)
     }
 
-    func forget() {
+    func forget(keepSubmissions: Bool = false) {
+        if !keepSubmissions { submissions.remove(scope: connectionId) } // 记录不串号：连接消失时一并清掉（设备失效时保留已结算的，展示期后自动移除）
         withdrawnOffers = [:] // 忘记配对：残留的撤回原文提示一并清掉，同一 Bridge 重新配对也不复活（O1-331 R2）
         transcripts = [:]; transcriptRequestBook.removeAll()
         stopStream() // 也让在途同步失效

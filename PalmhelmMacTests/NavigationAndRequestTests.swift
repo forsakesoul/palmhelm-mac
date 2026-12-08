@@ -448,7 +448,9 @@ final class NavigationAndRequestTests: XCTestCase {
         let r = await submitCase(s, a)
         if case .kept = r {} else { XCTFail("提交失败应保留：\(r)") }
         XCTAssertNotNil(s.questionDraft(a))
-        XCTAssertNotNil(s.decideError["q1"])
+        // #253：断线不是确定性失败，进入送达待确认（状态在卡片上），不再写“提交失败”
+        XCTAssertEqual(s.submissionRecord("q1")?.phase, .unconfirmed)
+        XCTAssertNil(s.decideError["q1"])
     }
 
     func testPlanReviseIsRecheckedToo() async {

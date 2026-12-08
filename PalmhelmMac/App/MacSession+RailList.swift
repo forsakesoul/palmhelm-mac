@@ -144,7 +144,8 @@ extension MacSession {
         let inputs = makeRailInputs(facts: facts)
         var snap = RailSnapshot(scope: railScope)
         snap.sections = lens == .spaces ? spaceSections(items: inputs) : LensGrouping.sections(lens, inputs, spaces: state?.spaces)
-        snap.inbox = InboxModel.build(approvals: pending, targets: state?.targets ?? [], pinned: { [self] in marks.marks(markKey($0)).pinned }, lastActivity: { facts.lastSeq[$0] ?? 0 })
+        // held（送达待确认等）只并入收件箱列表；上面的计数仍只数 pending
+        snap.inbox = InboxModel.build(approvals: withHeld(pending), targets: state?.targets ?? [], pinned: { [self] in marks.marks(markKey($0)).pinned }, lastActivity: { facts.lastSeq[$0] ?? 0 })
         let currentTarget = state?.binding?.targetId
         let routed = selectedRequest == nil
         for t in state?.targets ?? [] {
