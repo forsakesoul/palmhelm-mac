@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(MacSession.self) private var session
     @Environment(AppUpdater.self) private var updates: AppUpdater? // 可选：只读宿主（视图测试）不必注入
     @State private var confirmStop = false
+    @State private var reportShown = false
     private var credentialsPending: Bool { !settings.secretsLoaded || !session.credentialsLoaded }
 
     /// 设置窗口（h10c M5）：原生侧栏 7 区。各区内容原样迁自原来的 Tab，行为不变（监听地址等属 h8）；
@@ -74,7 +75,9 @@ struct SettingsView: View {
                         switch engine.status {
                         case .running: Button("重启") { Task { await engine.restart() } }; Button("停止") { confirmStop = true }.tint(PalmhelmTheme.bad)
                         case .starting, .stopping: SkeletonBlock(width: 64, height: 20, cornerRadius: 6)
-                        case .stopped, .failed: Button("启动") { engine.start() }.buttonStyle(.palmhelmProminent).disabled(!settings.secretsLoaded).help(settings.secretsLoaded ? "" : ConnectionPhase.credentialsWaitText(stalled: settings.keychainStalled))
+                        case .stopped, .failed:
+                            if case .failed = engine.status { Button("报告问题…") { reportShown = true } }
+                            Button("启动") { engine.start() }.buttonStyle(.palmhelmProminent).disabled(!settings.secretsLoaded).help(settings.secretsLoaded ? "" : ConnectionPhase.credentialsWaitText(stalled: settings.keychainStalled))
                         }
                     }
                     if engine.pendingRestart { restartBanner }
@@ -97,6 +100,7 @@ struct SettingsView: View {
         }.palmhelmListSurface()
             .formStyle(.grouped)
             .palmhelmToggleStyle()
+            .sheet(isPresented: $reportShown) { BridgeReportSheet(engine: engine) { reportShown = false }.palmhelmPageBackground().palmhelmDefaultButtons() }
             .confirmationDialog("停止 Bridge？", isPresented: $confirmStop) {
                 Button("停止", role: .destructive) { Task { await engine.stop() } }
             } message: { Text("手机与飞书会断开，直到再次启动。") }

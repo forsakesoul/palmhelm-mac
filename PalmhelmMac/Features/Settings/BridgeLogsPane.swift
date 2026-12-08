@@ -7,12 +7,14 @@ struct BridgeLogsPane: View {
     let engine: BridgeEngine
     @State private var persisted: [String] = []
     @State private var note: LText?
+    @State private var reportShown = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Bridge 日志（持久，最近 500 行）").font(.headline)
                 Spacer()
+                Button("报告问题…") { reportShown = true }
                 Button("复制全部") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(persisted.joined(separator: "\n"), forType: .string) }
             }
             ScrollView {
@@ -29,6 +31,7 @@ struct BridgeLogsPane: View {
             Text("日志只含结构化字段，不含消息正文与凭据。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
         }
         .padding(16)
+        .sheet(isPresented: $reportShown) { BridgeReportSheet(engine: engine) { reportShown = false }.palmhelmPageBackground().palmhelmDefaultButtons() }
         .task {
             while !Task.isCancelled {
                 await reload()

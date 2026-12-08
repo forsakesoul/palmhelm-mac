@@ -374,7 +374,47 @@ final class EngineWiringTests: XCTestCase {
         rig.children[1].say("{\"msg\":\"bridge_start_failed\",\"reason\":\"config_invalid\"}")
         await rig.settle()
         XCTAssertFalse(rig.engine.networkRestarting)
-        XCTAssertEqual(rig.engine.status, .failed("config_invalid"))
+        XCTAssertEqual(rig.engine.status, .failed(LText(BridgeStartFailure.text("config_invalid"))))
+        XCTAssertEqual(rig.engine.lastFailureReason, "config_invalid")
+    }
+
+    func testListenFailureNamesThePortHolderInStatusAndLog() async {
+        let rig = Rig()
+        let asked = Box<([String], Int)?>(nil)
+        rig.engine.portProbe = { binds, port in
+            asked.value = (binds, port)
+            return PortConflict(port: port, busy: ["127.0.0.1"], holders: [.init(pid: 4242, name: "nc")])
+        }
+        rig.engine.start()
+        await rig.settle()
+        rig.children[0].say("{\"msg\":\"bridge_start_failed\",\"reason\":\"listen_failed\"}")
+        await rig.settle()
+        XCTAssertEqual(asked.value?.1, rig.settings.port, "按本次启动冻结的端口去查")
+        XCTAssertEqual(asked.value?.0.first, "127.0.0.1")
+        let expected = PortConflict(port: rig.settings.port, busy: ["127.0.0.1"], holders: [.init(pid: 4242, name: "nc")]).summary
+        XCTAssertEqual(rig.engine.status, .failed(LText(expected)))
+        XCTAssertTrue(rig.engine.logs.contains("[palmhelm] \(expected)"))
+        XCTAssertTrue(expected.contains("nc") && expected.contains("4242") && expected.contains(String(rig.settings.port)))
+    }
+
+    func testListenProbeResultIsDroppedAfterARestart() async {
+        let rig = Rig()
+        let gate = Box(false)
+        rig.engine.portProbe = { _, port in
+            while !gate.value { await Task.yield() }
+            return PortConflict(port: port, busy: ["127.0.0.1"], holders: [])
+        }
+        rig.engine.start()
+        await rig.settle()
+        rig.children[0].say("{\"msg\":\"bridge_start_failed\",\"reason\":\"listen_failed\"}")
+        rig.children[0].exit(1)
+        await rig.settle()
+        rig.engine.start() // 用户已重新启动：旧探测结果不能覆盖新状态
+        await rig.settle()
+        gate.value = true
+        await rig.settle()
+        XCTAssertEqual(rig.engine.status, .starting)
+        XCTAssertNil(rig.engine.lastFailureReason)
     }
 
     func testManualStartAfterAFailedNetworkRestartWorks() async {
