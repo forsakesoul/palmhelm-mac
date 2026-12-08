@@ -1153,6 +1153,7 @@ final class MacSession {
                 submissions.unauthorized(key, now: currentDate)
                 if isRemoteAuthLost(error) { handleRemoteAuthLost() }
             case BridgeError.http(409): submissions.conflict(key)
+            case BridgeError.http(413): submissions.definitive(key) // 请求体过大：Bridge 没有处理，确定性失败，不进“送达待确认”
             default: if Self.definitiveSubmission(error) { submissions.definitive(key) } else { submissions.transport(key) }
             }
             return .failure(error)
@@ -1528,9 +1529,9 @@ final class MacSession {
     /// 远程 Mac 已移除本机或令牌失效：清掉令牌、端点、审批与设备，停止事件流（不再每 3 秒重连），由用户重新配对。
     /// 降权（权限变为只读）不是撤销，不进入这里。
     private func handleRemoteAuthLost() {
-        submissions.authLost(scope: connectionId, now: currentDate) // 先结算再忘记：卡片继续显示“设备失效”到展示期结束
+        submissions.authLost(scope: connectionId, now: currentDate) // 先结算再忘记
         scheduleSubmissionPrune()
-        forget(keepSubmissions: true)
+        forget()
         link = .offline(LText(String(localized: "远程 Mac 已移除本机或令牌已失效，请重新配对")))
         onConnectionForgotten?() // 固定的审批卡与提示属于旧连接：由界面层一并重置（普通断线不走这里）
     }
@@ -3199,8 +3200,8 @@ final class MacSession {
         return ThreadRow.fallback(history: threadHistory(threadId), commands: Array(cmds), window: commandWindow, sent: mine)
     }
 
-    func forget(keepSubmissions: Bool = false) {
-        if !keepSubmissions { submissions.remove(scope: connectionId) } // 记录不串号：连接消失时一并清掉（设备失效时保留已结算的，展示期后自动移除）
+    func forget() {
+        submissions.remove(scope: connectionId) // 记录不串号：连接消失时一并清掉
         withdrawnOffers = [:] // 忘记配对：残留的撤回原文提示一并清掉，同一 Bridge 重新配对也不复活（O1-331 R2）
         transcripts = [:]; transcriptRequestBook.removeAll()
         stopStream() // 也让在途同步失效
