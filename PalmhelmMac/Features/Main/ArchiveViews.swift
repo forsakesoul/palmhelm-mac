@@ -19,7 +19,7 @@ struct HistoricalRowView: View, Equatable {
         Button { session.selectTarget(id) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
-                Text("历史 · 不在线").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
+                Text(row.reason ?? String(localized: "历史 · 不在线")).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -28,12 +28,12 @@ struct HistoricalRowView: View, Equatable {
         .buttonStyle(.plain).padding(.horizontal, 6)
         .contextMenu {
             if row.canArchive {
-                Button("归档", systemImage: "archivebox") { session.archiveThread(id) }
+                Button("归档", systemImage: "archivebox") { session.performArchiveAction(.archive, id) }
                 Button("删除…", systemImage: "trash", role: .destructive) { confirmDelete = true }
             }
         }
         .confirmationDialog("删除这个历史会话？", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("删除", role: .destructive) { session.deleteThread(id) }
+            Button("删除", role: .destructive) { session.performArchiveAction(.delete, id) }
             Button("取消", role: .cancel) {}
         } message: {
             Text("仅从这台 Mac 的列表移除并清理本地缓存，Bridge 上的历史记录不受影响。")
@@ -48,26 +48,27 @@ struct ArchivedThreadsWindow: View {
     @State private var pendingDelete: String?
 
     var body: some View {
+        let archived = session.railSnapshot.archived // 与目标栏同一份投影，不在窗口里另算
         HSplitView {
             List(selection: $selected) {
-                if session.archivedThreads.isEmpty {
+                if archived.isEmpty {
                     Text("没有已归档的会话").foregroundStyle(PalmhelmTheme.secondaryText)
                 }
-                ForEach(session.archivedThreads) { a in
+                ForEach(archived) { a in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.title).font(.body.weight(.semibold)).lineLimit(1)
                         Text(a.reason == .auto ? String(localized: "离线满 7 天，已自动归档") : String(localized: "已手动归档")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     }
                     .tag(a.id)
                     .contextMenu {
-                        Button("恢复到目标栏", systemImage: "arrow.uturn.backward") { session.restoreThread(a.id) }
+                        Button("恢复到目标栏", systemImage: "arrow.uturn.backward") { session.performArchiveAction(.restore, a.id) }
                         Button("删除…", systemImage: "trash", role: .destructive) { pendingDelete = a.id }
                     }
                 }
             }
             .frame(minWidth: 220, idealWidth: 260)
             Group {
-                if let id = selected, let a = session.archivedThreads.first(where: { $0.id == id }) {
+                if let id = selected, let a = archived.first(where: { $0.id == id }) {
                     ArchivedHistoryPane(targetId: id, title: a.title)
                 } else {
                     Text("选择一个已归档的会话").foregroundStyle(PalmhelmTheme.secondaryText).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -77,7 +78,7 @@ struct ArchivedThreadsWindow: View {
         }.palmhelmPageBackground()
         .frame(minWidth: 640, minHeight: 440)
         .confirmationDialog("删除这个历史会话？", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
-            Button("删除", role: .destructive) { if let id = pendingDelete { session.deleteThread(id); if selected == id { selected = nil } }; pendingDelete = nil }
+            Button("删除", role: .destructive) { if let id = pendingDelete { session.performArchiveAction(.delete, id); if selected == id { selected = nil } }; pendingDelete = nil }
             Button("取消", role: .cancel) { pendingDelete = nil }
         } message: {
             Text("仅从这台 Mac 的列表移除并清理本地缓存，Bridge 上的历史记录不受影响。")

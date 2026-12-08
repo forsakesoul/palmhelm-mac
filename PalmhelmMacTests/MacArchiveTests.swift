@@ -121,9 +121,12 @@ final class MacArchiveTests: XCTestCase {
     func testHistoryOnlyTargetIsDiscoveredFromTheProjection() async throws {
         let s = session()
         try await feed(s, state(online: false, observation: obs(Self.t0), targets: "[]"))
-        XCTAssertTrue(s.railInputs.contains { $0.key == "A" }, "a history-only target must enter the directory")
-        XCTAssertEqual(s.railInputs.first { $0.key == "A" }?.title, "P")
-        XCTAssertNil(s.railInputs.first { $0.key == "A" }?.target)
+        // 离线且已缺席的历史目标进「最近关闭」（#150），仍只用已投影的 projectName。
+        let placed = s.placeRail(facts: s.railFacts(pending: s.pendingApprovals))
+        XCTAssertTrue(placed.closed.contains { $0.key == "A" }, "a history-only target must enter the directory")
+        XCTAssertEqual(placed.closed.first { $0.key == "A" }?.title, "P")
+        XCTAssertNil(placed.closed.first { $0.key == "A" }?.target)
+        XCTAssertFalse(s.railInputs.contains { $0.key == "A" })
     }
 
     // R5：历史投影发现的旧目标是墓碑时，重放不复活。

@@ -81,6 +81,16 @@ final class MacSession {
     /// 历史会话整理（#97）：每台 Mac 本地，不同步；规则与分页都在 Kit（见 MacSession+Archive.swift）。
     var archive = ThreadArchiveStore(defaults: AppDefaults.standard)
     var archiveVersion = 0
+    /// 远程整理（#150）：Bridge 带 archiveRev 且本机旧记录已导入后，整理状态以 Bridge 为准。这些都只在 rev 变化时经 archiveVersion 通知。
+    @ObservationIgnored var archiveRemote = ArchiveRemoteState()
+    @ObservationIgnored var archiveRemoteBridge: String?
+    @ObservationIgnored var archiveETag: String?
+    /// 收到过的最大 archive_changed rev：拉取期间到达的事件靠它在拉取结束后补拉（N1）。
+    @ObservationIgnored var archiveWantedRev = 0
+    @ObservationIgnored var archiveFetching = false
+    /// 导入标记所在的偏好域（测试可替换）。
+    @ObservationIgnored var archiveDefaults: UserDefaults = AppDefaults.standard
+    @ObservationIgnored var archiveRemoteClientOverride: (() -> (any ArchiveRemoteAPI)?)?
     /// 目标栏的展示投影（见 MacSession+RailList.swift）；视图经 railSnapshot 读取。
     var railStore = RailSnapshot()
     /// 目标栏快照的 Bridge 身份（低频）：只在权威入口判变才写。
@@ -273,7 +283,7 @@ final class MacSession {
     var railInputs: [LensInput] {
         _ = marksVersion
         _ = archiveVersion
-        return makeRailInputs(facts: railFacts(pending: pendingApprovals))
+        return placeRail(facts: railFacts(pending: pendingApprovals)).main
     }
     /// 侧栏收件箱：需要你处理（请求卡 + 无可靠卡的 blocked）→ 工作中。请求以 approvals 为权威。
     var inboxModel: InboxModel {
@@ -281,8 +291,11 @@ final class MacSession {
         return InboxModel.build(approvals: pendingApprovals, targets: state?.targets ?? [], pinned: { [self] in marks.marks(markKey($0)).pinned }, lastActivity: { [self] in lastActivity($0) })
     }
     var railSections: [LensSection] {
-        if lens == .spaces { return spaceSections() }
-        return LensGrouping.sections(lens, railInputs, spaces: state?.spaces)
+        _ = marksVersion
+        _ = archiveVersion
+        let p = placeRail(facts: railFacts(pending: pendingApprovals))
+        if lens == .spaces { return spaceSections(items: p.main, closed: p.closed) }
+        return LensGrouping.sections(lens, p.main, spaces: state?.spaces, closed: p.closed)
     }
 
     func markSeen(_ targetId: String) { marks.markSeen(markKey(targetId), through: lastActivity(targetId)); marksVersion += 1 }
@@ -1372,6 +1385,7 @@ final class MacSession {
         switch ev {
         case .progress(let p): applyProgress(key: p.eventKey, state: p.state, reason: p.reason, queue: p.queue, stop: p.stop)
         case .inbound(let c): mergeCommand(c)
+        case .archiveChanged(let rev): syncArchiveRemote(eventRev: rev)
         default: break
         }
     }
@@ -1447,6 +1461,7 @@ final class MacSession {
                         case .device(let d): self.applyDeviceFrame(d) // 本设备权限 / 暂停变化（device 帧）：即时更新
                         case .transcriptChanged(let c):
                             self.transcriptChanged(c)
+                        case .archiveChanged(let rev): self.syncArchiveRemote(eventRev: rev)
                         case .sync, .ping, .unknown: break
                         }
                     }
@@ -1470,6 +1485,7 @@ final class MacSession {
         sessionGen += 1
         spaceInvalidate() // 断开或换连接：待应用的空间上移与旧代次的有效判定一并失效（#98 F3）
         archivedPaging = [:] // 归档历史属于当前 Bridge 与连接：断开即清空，在途返回由代次核对丢弃（R2）
+        resetArchiveRemote()
         pendingProgress.clear(); sseSeq = 0; lastFactSeq = [:]
         closeReminders() // 停机 / 忘记配对 / 换连接：本次提醒展示随连接结束（R2）
         withdrawnOffers = [:] // 撤回的原文提示只属于当前连接（O1-331 R2）
@@ -1655,6 +1671,7 @@ final class MacSession {
             for a in list { mergeApproval(a) }
         }
         observeArchive(s.observation) // 最终合并之后再裁决整理（R3）；历史投影也已合入，旧目标可被发现（R5）
+        syncArchiveRemote(eventRev: s.archiveRev) // 新 Bridge：导入旧记录并拉取整理状态（#150）
         applySpaceSnapshot(observation: s.observation) // 空间排序同样在最终合并之后裁决
         lastSync = Date()
         baselineReminders(from: s)

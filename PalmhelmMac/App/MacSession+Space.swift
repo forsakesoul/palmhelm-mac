@@ -10,9 +10,9 @@ extension MacSession {
 
     /// 目标栏（空间视角）的段：按偏好排序；收件箱视角不变（由 railSections 分流）。
     /// items 由目标栏投影传入同一次构建的输入；缺省按当前事实现算。
-    func spaceSections(items: [LensInput]? = nil) -> [LensSection] {
+    func spaceSections(items: [LensInput]? = nil, closed: [LensInput] = []) -> [LensSection] {
         _ = spaceVersion
-        return SpaceOrderSession.sections(bridgeId: spaceBridgeId, items: items ?? railInputs, spaces: state?.spaces, document: spaceDocument)
+        return SpaceOrderSession.sections(bridgeId: spaceBridgeId, items: items ?? railInputs, spaces: state?.spaces, document: spaceDocument, closed: closed)
     }
 
     func applySpaceSnapshot(observation: BridgeObservation?) {
