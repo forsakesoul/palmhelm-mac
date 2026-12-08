@@ -20635,6 +20635,23 @@
           }
         }
       }
+    },
+    "从所有设备的列表中移除，聊天记录不受影响": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed from the list on all devices. Chat history is not affected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从所有设备的列表中移除，聊天记录不受影响"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

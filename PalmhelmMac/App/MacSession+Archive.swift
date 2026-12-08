@@ -399,6 +399,11 @@ extension MacSession {
         return archiveImported(bridge)
     }
 
+    /// 删除确认的说明：远程模式下删除同步到所有设备，本机模式只影响这台 Mac。
+    var deleteConfirmMessage: String {
+        remoteArchiveMode ? String(localized: "从所有设备的列表中移除，聊天记录不受影响") : String(localized: "仅从这台 Mac 的列表移除并清理本地缓存，Bridge 上的历史记录不受影响。")
+    }
+
     /// 远程记录已拉到：展示位置才改读 Bridge 的记录。
     var remoteArchiveReady: Bool {
         remoteArchiveMode && archiveRemote.rev != nil && archiveRemoteBridge == archiveBridgeId

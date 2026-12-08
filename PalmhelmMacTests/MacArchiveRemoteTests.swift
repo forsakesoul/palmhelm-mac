@@ -286,4 +286,18 @@ final class MacArchiveRemoteTests: XCTestCase {
         XCTAssertEqual(s.railSections.flatMap(\.keys).contains("A"), false)
         await fake.open()
     }
+
+    // 删除确认的文案随模式变化：远程模式写明同步到所有设备，本机模式保持原文。
+    func testDeleteConfirmMessageFollowsMode() async throws {
+        let fake = RemoteFake([ArchiveSnapshot(rev: 1, records: [])])
+        let s = session(fake)
+        try await feed(s, state(rev: nil))
+        let local = s.deleteConfirmMessage
+        XCTAssertTrue(local.contains("Mac") && !s.remoteArchiveMode)
+        try await feed(s, state(rev: 1))
+        try await waitUntil("ready") { s.remoteArchiveReady }
+        XCTAssertNotEqual(s.deleteConfirmMessage, local)
+        XCTAssertEqual(s.deleteConfirmMessage, String(localized: "从所有设备的列表中移除，聊天记录不受影响"))
+        XCTAssertFalse(s.deleteConfirmMessage.contains("这台 Mac"))
+    }
 }

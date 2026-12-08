@@ -36,7 +36,7 @@ struct HistoricalRowView: View, Equatable {
             Button("删除", role: .destructive) { session.performArchiveAction(.delete, id) }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("仅从这台 Mac 的列表移除并清理本地缓存，Bridge 上的历史记录不受影响。")
+            Text(session.deleteConfirmMessage)
         }
     }
 }
@@ -81,7 +81,7 @@ struct ArchivedThreadsWindow: View {
             Button("删除", role: .destructive) { if let id = pendingDelete { session.performArchiveAction(.delete, id); if selected == id { selected = nil } }; pendingDelete = nil }
             Button("取消", role: .cancel) { pendingDelete = nil }
         } message: {
-            Text("仅从这台 Mac 的列表移除并清理本地缓存，Bridge 上的历史记录不受影响。")
+            Text(session.deleteConfirmMessage)
         }
         .palmhelmPageBackground().palmhelmDefaultButtons()
     }

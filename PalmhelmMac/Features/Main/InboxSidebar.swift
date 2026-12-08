@@ -440,7 +440,7 @@ struct TargetRowView: View, Equatable {
             Button("删除", role: .destructive) { session.performArchiveAction(.delete, r.id) }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("仅从这台 Mac 的列表移除并清理本地缓存，Bridge 上的历史记录不受影响。")
+            Text(session.deleteConfirmMessage)
         }
         .accessibilityLabel([r.title, r.identityLine, r.modelAccessibility, thirdAt(Date()), r.pending > 0 ? String(localized: "\(r.pending) 条待答") : nil, r.selected ? String(localized: "正在浏览") : nil, r.current ? String(localized: "消息发往这里") : nil].compactMap { $0 }.joined(separator: DisplayList.separator))
     }
