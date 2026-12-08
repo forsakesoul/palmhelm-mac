@@ -559,7 +559,7 @@ final class BridgeEngine {
         }
         let decision = TakeoverPolicy.decide(record: record, snapshot: snap, dataDir: dir, executable: bin, binaryDigest: BinaryDigest.of(bin))
         if decision == .foreignCopy {
-            // 不自动抢占：只提示，由用户在设置里确认（replaceForeignCopy）；随后的「随 App 启动」也会被 start() 的复核拦下。
+            // 不自动抢占：只提示，由用户在设置里确认（replaceForeignCopy）；随后的「随 App 启动」也会被 startProcess() 的复核拦下。
             show(ForeignCheck(record: record, snapshot: snap, decision: decision, otherApps: otherAppInstances()))
             append("[palmhelm] 另一份 Palmhelm 启动的 Bridge 正在后台运行（pid \(snap.pid)），未接管")
             appEvents.mark(.takeover, .failed)
