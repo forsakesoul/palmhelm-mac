@@ -440,7 +440,7 @@ final class NavigationAndRequestTests: XCTestCase {
         XCTAssertNotNil(s.questionDraft(a), "草稿还在原连接身份下")
     }
 
-    func testFailedSubmitKeepsDraftAndReportsReason() async {
+    func testFailedSubmitKeepsDraftAsUnconfirmed() async {
         let s = session()
         let a = approval("q1", kind: "question"); s.approvals["q1"] = a
         s.approvalDetailOverride = { _ in detail(a, qs: questions()) }

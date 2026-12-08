@@ -35,6 +35,10 @@ final class ApprovalSubmissionMacTests: XCTestCase {
         let data = try! JSONEncoder().encode(v)
         return try! JSONDecoder().decode(ApprovalDetail.self, from: Data(("{\"view\":" + String(decoding: data, as: UTF8.self) + "}").utf8))
     }
+    private nonisolated static func state(_ approvals: [ApprovalView]) throws -> BridgeState {
+        let list = String(decoding: try JSONEncoder().encode(approvals), as: UTF8.self)
+        return try JSONDecoder().decode(BridgeState.self, from: Data(#"{"occupancy":"free","targets":[],"approvals":\#(list),"history":{"highWater":0,"items":[]}}"#.utf8))
+    }
     private nonisolated static func ok(_ status: String) -> DecisionResponse { try! JSONDecoder().decode(DecisionResponse.self, from: Data("{\"status\":\"\(status)\"}".utf8)) }
 
     private func fixture() -> (s: MacSession, script: Script) {
@@ -160,10 +164,11 @@ final class ApprovalSubmissionMacTests: XCTestCase {
             await s.decide(s.approvals["a1"]!, .allowOnce)
             return phase(s)
         }
-        let r401 = await run(BridgeError.http(status: 401)), r403 = await run(BridgeError.http(status: 403)), r404 = await run(BridgeError.http(status: 404)), r503 = await run(BridgeError.http(status: 503))
+        let r401 = await run(BridgeError.http(status: 401)), r403 = await run(BridgeError.http(status: 403)), r404 = await run(BridgeError.http(status: 404)), r503 = await run(BridgeError.http(status: 503)), r413 = await run(BridgeError.http(status: 413))
         XCTAssertEqual(r401, .settled(.refused(.auth)))
         XCTAssertNil(r403, "403 read_only：确定性失败，走原失败文案")
         XCTAssertNil(r404)
+        XCTAssertNil(r413, "413：请求体过大，确定性失败，不是送达待确认")
         XCTAssertEqual(r503, .unconfirmed)
         let c1 = await run(BridgeError.http(status: 409), detailView: Self.view("a1"))
         XCTAssertEqual(c1, .settled(.refused(.conflict)))
@@ -231,6 +236,39 @@ final class ApprovalSubmissionMacTests: XCTestCase {
         script.onDetail { Self.detail(Self.view("a1", status: "denied", decidedBy: "other")) }
         await s.reconcileSubmissions()
         XCTAssertEqual(phase(s), .settled(.elsewhere), "不让“可重试”一直挂着")
+    }
+
+    /// 接线：拉到 state 之后自动核对（不直接调 reconcileSubmissions）。仍在 pending 列表里的 retryable 不发请求；已不在列表里的自动结算。
+    func testStatePullAutoReconcilesRetryableOnlyWhenNoLongerListed() async throws {
+        let (s, script) = fixture()
+        await s.decide(s.approvals["a1"]!, .allowOnce)
+        script.onDetail { Self.detail(Self.view("a1")) }
+        await s.reconcileSubmissions()
+        XCTAssertEqual(phase(s), .retryable)
+
+        let calls = script.detailCalls
+        s.stateOverride = { try Self.state([Self.view("a1")]) }
+        await s.refresh()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(phase(s), .retryable, "state 仍列出它：不发请求")
+        XCTAssertEqual(script.detailCalls, calls)
+
+        script.onDetail { Self.detail(Self.view("a1", status: "denied", decidedBy: "other")) }
+        s.stateOverride = { try Self.state([]) }
+        await s.refresh()
+        for _ in 0..<50 where phase(s) == .retryable || phase(s) == .reconciling { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(phase(s), .settled(.elsewhere), "state 不再列出：拉到 state 后自动核对并结算")
+    }
+
+    /// 本机连接收到 POST 401：只结算这一条记录，不当作远程鉴权失效（连接与令牌不动）。
+    func testPost401DoesNotTearDownTheCurrentConnection() async {
+        let (s, script) = fixture()
+        script.onPost { throw BridgeError.http(status: 401) }
+        await s.decide(s.approvals["a1"]!, .allowOnce)
+        XCTAssertEqual(phase(s), .settled(.refused(.auth)))
+        XCTAssertEqual(s.link, .connected, "不影响当前连接")
+        XCTAssertFalse(s.refreshAuthFailed)
+        XCTAssertNotNil(s.approvals["a1"], "没有走 forget：审批仍在")
     }
 
     // MARK: held 的口径
