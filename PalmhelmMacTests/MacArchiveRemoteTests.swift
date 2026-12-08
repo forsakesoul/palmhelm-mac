@@ -12,9 +12,11 @@ private actor RemoteFake: ArchiveRemoteAPI {
     private var gate: CheckedContinuation<Void, Never>?
     private var gateFirstFetch = false
     var importFails = false
+    var importError: Error?
     var actOutcome: ArchiveActionOutcome?
     init(_ snapshots: [ArchiveSnapshot]) { self.snapshots = snapshots }
     func setImportFails(_ v: Bool) { importFails = v }
+    func setImportError(_ e: Error?) { importError = e }
     func setActOutcome(_ o: ArchiveActionOutcome) { actOutcome = o }
     func gateFirst() { gateFirstFetch = true }
     func open() { gate?.resume(); gate = nil }
@@ -32,6 +34,7 @@ private actor RemoteFake: ArchiveRemoteAPI {
         throw URLError(.notConnectedToInternet)
     }
     func archiveImport(_ records: [ArchiveImportRecord]) async throws -> ArchiveImportResult {
+        if let importError { throw importError }
         if importFails { throw URLError(.timedOut) }
         imports.append(records)
         return ArchiveImportResult(merged: records.count, skipped: 0)
@@ -237,6 +240,12 @@ final class MacArchiveRemoteTests: XCTestCase {
         XCTAssertEqual(acts.last?.0, "A"); XCTAssertEqual(acts.last?.1, .delete); XCTAssertEqual(acts.last?.2, 4, "baseRev is the record's own rev")
         XCTAssertFalse(s.history.contains { $0.target?.id == "A" })
         XCTAssertTrue(placed(s).closed.isEmpty && !placed(s).main.contains { $0.key == "A" })
+        XCTAssertEqual(s.archive.record("b1|A")?.deleted, true, "the local record becomes a tombstone too")
+        // 断线后回到本机模式：已删除的会话不会重新出现在主列表或已归档窗口
+        s.resetArchiveRemote()
+        try await feed(s, state(rev: nil))
+        XCTAssertFalse(placed(s).main.contains { $0.key == "A" })
+        XCTAssertTrue(s.archivedThreads.isEmpty)
     }
 
     func testConflictShowsReasonAndAdoptsCurrentRecord() async throws {
@@ -299,5 +308,27 @@ final class MacArchiveRemoteTests: XCTestCase {
         XCTAssertNotEqual(s.deleteConfirmMessage, local)
         XCTAssertEqual(s.deleteConfirmMessage, String(localized: "从所有设备的列表中移除，聊天记录不受影响"))
         XCTAssertFalse(s.deleteConfirmMessage.contains("这台 Mac"))
+    }
+
+    // 只读设备（导入 403）：跳过导入、不打标记，仍拉取快照并只读显示；升级到控制权限后下次连接补导入。
+    func testReadOnlyDeviceSkipsImportButShowsRemoteState() async throws {
+        let fake = RemoteFake([ArchiveSnapshot(rev: 2, records: [rec("X", archived: .manual, rev: 2)])])
+        await fake.setImportError(BridgeError.http(status: 403))
+        let s = session(fake)
+        s.archive.touch("b1|A", title: "P", lastActivity: Self.t0)
+        _ = s.archive.transform("b1|A") { ArchiveRules.archiveManually($0, ArchiveEvidence(online: false)) }
+        try await feed(s, state(rev: 2))
+        try await waitUntil("ready") { s.remoteArchiveReady }
+        XCTAssertEqual(s.archivedThreads.map(\.id), ["X"], "the remote state is shown read-only")
+        XCTAssertNil((UserDefaults(suiteName: suite)!.dictionary(forKey: "palmhelm.archiveImported.v1") as? [String: Bool])?["b1"], "no imported mark")
+        // 升级到控制权限后的下一次连接：补导入并打标记
+        s.resetArchiveRemote()
+        await fake.setImportError(nil)
+        try await feed(s, state(rev: 2))
+        try await waitUntil("ready again") { s.remoteArchiveReady }
+        let imports = await fake.imports
+        XCTAssertEqual(imports.count, 1)
+        XCTAssertEqual(imports.first?.map(\.targetId), ["A"])
+        XCTAssertEqual((UserDefaults(suiteName: suite)!.dictionary(forKey: "palmhelm.archiveImported.v1") as? [String: Bool])?["b1"], true)
     }
 }

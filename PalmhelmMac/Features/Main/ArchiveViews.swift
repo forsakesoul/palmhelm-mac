@@ -36,7 +36,7 @@ struct HistoricalRowView: View, Equatable {
             Button("删除", role: .destructive) { session.performArchiveAction(.delete, id) }
             Button("取消", role: .cancel) {}
         } message: {
-            Text(session.deleteConfirmMessage)
+            Text(row.deleteMessage)
         }
     }
 }

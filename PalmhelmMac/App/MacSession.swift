@@ -88,6 +88,8 @@ final class MacSession {
     /// 收到过的最大 archive_changed rev：拉取期间到达的事件靠它在拉取结束后补拉（N1）。
     @ObservationIgnored var archiveWantedRev = 0
     @ObservationIgnored var archiveFetching = false
+    /// 只读设备导入被拒（403）的 Bridge：不打已导入标记，本次连接内仍显示远程状态。
+    @ObservationIgnored var archiveImportSkipped: String?
     /// 导入标记所在的偏好域（测试可替换）。
     @ObservationIgnored var archiveDefaults: UserDefaults = AppDefaults.standard
     @ObservationIgnored var archiveRemoteClientOverride: (() -> (any ArchiveRemoteAPI)?)?
@@ -290,14 +292,6 @@ final class MacSession {
         _ = marksVersion
         return InboxModel.build(approvals: pendingApprovals, targets: state?.targets ?? [], pinned: { [self] in marks.marks(markKey($0)).pinned }, lastActivity: { [self] in lastActivity($0) })
     }
-    var railSections: [LensSection] {
-        _ = marksVersion
-        _ = archiveVersion
-        let p = placeRail(facts: railFacts(pending: pendingApprovals))
-        if lens == .spaces { return spaceSections(items: p.main, closed: p.closed) }
-        return LensGrouping.sections(lens, p.main, spaces: state?.spaces, closed: p.closed)
-    }
-
     func markSeen(_ targetId: String) { marks.markSeen(markKey(targetId), through: lastActivity(targetId)); marksVersion += 1 }
     func setPinned(_ targetId: String, _ pinned: Bool) { marks.setPinned(markKey(targetId), pinned); marksVersion += 1 }
     func markUnread(_ targetId: String) { marks.markUnread(markKey(targetId)); marksVersion += 1 }

@@ -154,7 +154,7 @@ final class MacArchiveTests: XCTestCase {
         let queued = #"[{"key":"new","inboxSeq":1,"truncated":false,"origin":"api","state":"queued","targetId":"A","text":"new work"}]"#
         try await feed(s, state(online: false, observation: obs(Self.t0 + 7 * Self.day), commands: queued))
         XCTAssertTrue(s.archivedThreads.isEmpty, "queued work in the same snapshot must protect before absence is judged")
-        XCTAssertFalse(s.isHiddenFromMain("A"))
+        XCTAssertTrue(s.onMain("A"))
     }
 
     // R3：草稿（即使未选中）与未知结果同样保护。
@@ -183,7 +183,7 @@ final class MacArchiveTests: XCTestCase {
         XCTAssertEqual(s.archivedThreads.map(\.id), ["A"])
         let queued = #"[{"key":"new","inboxSeq":1,"truncated":false,"origin":"api","state":"queued","targetId":"A","text":"new work"}]"#
         try await feed(s, state(online: false, observation: obs(Self.t0 + 7 * Self.day), commands: queued))
-        XCTAssertTrue(s.archivedThreads.isEmpty && !s.isHiddenFromMain("A"))
+        XCTAssertTrue(s.archivedThreads.isEmpty && s.onMain("A"))
     }
 
     // R4：online 为 null 且无完整观察（未知）时不得归档或删除。
@@ -240,7 +240,7 @@ final class MacArchiveTests: XCTestCase {
         s.sent.append(local)
         XCTAssertFalse(s.canArchiveOrDelete("A"), "a local send with no command or inflight entry is still unresolved")
         try await feed(s, state(online: false, observation: obs(Self.t0 + 7 * Self.day)))
-        XCTAssertFalse(s.isHiddenFromMain("A"), "an unconfirmed local result must block auto archive")
+        XCTAssertTrue(s.onMain("A"), "an unconfirmed local result must block auto archive")
     }
 
     func testTerminalLocalSendDoesNotProtect() async throws {

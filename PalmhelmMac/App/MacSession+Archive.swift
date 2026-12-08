@@ -89,15 +89,6 @@ extension MacSession {
         }
     }
 
-    /// 目标栏是否隐藏该目标（不在主列表：最近关闭、已归档或删除）。
-    func isHiddenFromMain(_ targetId: String) -> Bool {
-        _ = archiveVersion
-        let rec = remoteArchiveReady ? archiveRemote.record(targetId)?.placementRecord : (archiveBridgeId == nil ? nil : archive.record(archiveKey(targetId)))
-        let ev = archiveEvidence(targetId)
-        if case .main = Self.archivePlacement(record: rec, online: ev.online, protected: ev.protected, work: archiveFacts(targetId)) { return false }
-        return true
-    }
-
     /// 一次投影：已登记目标 + 整理记录里已不在登记表的历史目标，各自按 `ArchivePlacement` 落到主列表 / 最近关闭 / 已归档。
     func placeRail(facts f: RailFacts) -> RailPlacement {
         var out = RailPlacement()
@@ -129,12 +120,6 @@ extension MacSession {
         for id in records.keys.sorted() where !known.contains(id) { put(id, nil, title: records[id]?.title ?? id, last: records[id]?.lastActivity ?? 0) }
         out.archived.sort { $0.lastActivity != $1.lastActivity ? $0.lastActivity > $1.lastActivity : $0.id < $1.id }
         return out
-    }
-
-    /// 已归档的线程，按最近活动排序。
-    var archivedThreads: [ArchivedThread] {
-        _ = archiveVersion
-        return placeRail(facts: railFacts(pending: pendingApprovals)).archived
     }
 
     /// 用一次观察推进整理记录。调用方只在最终合并之后调用（pullState 尾部、目标帧）。
@@ -383,6 +368,9 @@ extension MacSession {
 extension MacSession {
     private static let archiveImportedKey = "palmhelm.archiveImported.v1"
 
+    /// 导入已完成，或只读设备跳过了导入（本次连接内）：都可以进入远程显示。
+    private func archiveImportSettled(_ bridge: String) -> Bool { archiveImportSkipped == bridge || archiveImported(bridge) }
+
     private func archiveImported(_ bridge: String) -> Bool {
         (archiveDefaults.dictionary(forKey: Self.archiveImportedKey) as? [String: Bool])?[bridge] == true
     }
@@ -396,7 +384,7 @@ extension MacSession {
     /// 远程模式：Bridge 带 archiveRev（能力位）且这台 Mac 的旧记录已导入过。导入之前或 Bridge 回退到旧版时保持本机模式。
     var remoteArchiveMode: Bool {
         guard state?.archiveRev != nil, let bridge = archiveBridgeId else { return false }
-        return archiveImported(bridge)
+        return archiveImportSettled(bridge)
     }
 
     /// 删除确认的说明：远程模式下删除同步到所有设备，本机模式只影响这台 Mac。
@@ -418,6 +406,7 @@ extension MacSession {
     func resetArchiveRemote() {
         archiveRemote = ArchiveRemoteState()
         archiveRemoteBridge = nil
+        archiveImportSkipped = nil
         archiveETag = nil
         archiveWantedRev = 0
         archiveFetching = false
@@ -431,7 +420,7 @@ extension MacSession {
         if let known = archiveRemoteBridge, known != bridge { resetArchiveRemote() }
         archiveWantedRev = max(archiveWantedRev, eventRev)
         guard !archiveFetching else { return }
-        if archiveRemoteBridge == bridge, !archiveRemote.needsRefresh(eventRev: archiveWantedRev), archiveImported(bridge) { return } // 已是最新：重复帧与旧事件不再拉
+        if archiveRemoteBridge == bridge, !archiveRemote.needsRefresh(eventRev: archiveWantedRev), archiveImportSettled(bridge) { return } // 已是最新：重复帧与旧事件不再拉
         archiveFetching = true
         let gen = archiveSessionGen
         Task { [weak self] in await self?.runArchiveSync(bridge: bridge, gen: gen) }
@@ -439,14 +428,18 @@ extension MacSession {
 
     private func runArchiveSync(bridge: String, gen: Int) async {
         guard let client = archiveRemoteClient() else { if gen == archiveSessionGen { archiveFetching = false }; return }
-        if !archiveImported(bridge) {
+        if !archiveImportSettled(bridge) {
             let records = ArchiveImportRecord.records(fromLocal: archive.all, bridgeId: bridge)
+            var forbidden = false
             do { if !records.isEmpty { _ = try await client.archiveImport(records) } } catch {
-                if gen == archiveSessionGen { archiveFetching = false } // 失败：留在本机模式，下次连接再试
-                return
+                if case BridgeError.http(let status) = error, status == 403 { forbidden = true } else {
+                    if gen == archiveSessionGen { archiveFetching = false } // 失败：留在本机模式，下次连接再试
+                    return
+                }
             }
             guard gen == archiveSessionGen, archiveBridgeId == bridge else { return }
-            markArchiveImported(bridge)
+            // 只读设备（403）：不打标记（以后升级到控制权限还能补导入），本次连接内只读地显示远程状态。
+            if forbidden { archiveImportSkipped = bridge } else { markArchiveImported(bridge) }
             archiveVersion += 1
         }
         for _ in 0..<8 { // 有界：服务端迟迟不推进时不空转
@@ -490,7 +483,12 @@ extension MacSession {
         guard gen == archiveSessionGen, archiveBridgeId == bridge else { return nil }
         if let r = outcome.currentRecord, archiveRemote.accept(r) { archiveVersion += 1 }
         if case .ok = outcome {
-            if action == .delete { clearLocalCopy(targetId); archiveVersion += 1 }
+            if action == .delete {
+                clearLocalCopy(targetId)
+                // 本机记录也落成墓碑：断线或 Bridge 回退到本机模式后，已删除的会话不会重新出现。
+                archive.transform(archiveKey(targetId)) { var r = $0; r.deleted = true; r.archived = nil; return r }
+                archiveVersion += 1
+            }
         } else {
             navNotice = outcome.failureText.map { LText($0) }
             if let r = outcome.currentRecord { syncArchiveRemote(eventRev: r.rev) } // 别的设备刚改过：补拉全量
