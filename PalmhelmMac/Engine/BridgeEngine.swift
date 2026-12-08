@@ -76,6 +76,12 @@ final class BridgeEngine {
     var sendSignal: ProcessSignal = systemSignal
     /// 接管后是否轮询它是否还活着（2 秒一次）；测试关闭，由测试直接驱动。
     var watchAdopted = true
+    /// listen_failed 后的端口探测（测试注入）：在后台线程跑，最多约 2 秒。
+    var portProbe: @Sendable ([String], Int) async -> PortConflict = { binds, port in
+        await Task.detached(priority: .utility) { PortProbe.probe(binds: binds, port: port) }.value
+    }
+    /// 最近一次 Bridge 报告的启动失败原因码（白名单码）；上报诊断用，重新启动时清空。
+    private(set) var lastFailureReason: String?
 
     /// 重启代次（H2）：用户的停止 / 启动 / 重启、退出、新的重启都会让更早的（等待中或进行中的）重启作废；
     /// 重启内部的 stop 不会作废它自己。重启在每个等待点之后、真正 start 之前都要复核自己的代次。
@@ -153,6 +159,7 @@ final class BridgeEngine {
         activeListen = listen
         activeDataDir = dir
         stdoutBuf = Data(); stderrBuf = Data()
+        lastFailureReason = nil
         currentLaunch += 1
         let id = currentLaunch
         let launch = EngineLaunch(
@@ -365,9 +372,27 @@ final class BridgeEngine {
             readPortFile()
         } else if line.contains("\"msg\":\"bridge_start_failed\"") {
             let reason = line.range(of: "\"reason\":\"").map { String(line[$0.upperBound...].prefix { $0 != "\"" }) } ?? "unknown"
-            status = .failed(LText(reason)) // Bridge 原样的 reason 码，不翻译
+            lastFailureReason = reason
+            status = .failed(LText(BridgeStartFailure.text(reason)))
             networkRestarting = false
             AppEventLog.shared.mark(.bridgeStarted, .failed)
+            if reason == "listen_failed" { explainListenFailure() }
+        }
+    }
+
+    /// 失败行不带地址与端口：按本次启动冻结的监听地址查占用，把结果写进状态行与日志。
+    private func explainListenFailure() {
+        let binds = (activeEnv["BRIDGE_LOCAL_API_BIND"] ?? "127.0.0.1").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        let port = Int(activeEnv["BRIDGE_LOCAL_API_PORT"] ?? "") ?? settings.port
+        let launch = currentLaunch
+        let probe = portProbe
+        Task { [weak self] in
+            let conflict = await probe(binds, port)
+            guard let self, launch == self.currentLaunch, case .failed = self.status else { return } // 期间已重新启动：结果作废
+            if !conflict.busy.isEmpty || !conflict.holders.isEmpty {
+                self.status = .failed(LText(conflict.summary))
+            }
+            self.append("[palmhelm] \(conflict.summary)")
         }
     }
 
