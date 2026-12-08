@@ -2542,7 +2542,7 @@ final class MacSession {
             commandNotes[c.key] = LText(String(localized: "附件已不可用，请重新选择后发送"))
             return
         }
-        guard let text = original?.text ?? ((!c.truncated && c.text != "（内容已隐藏）") ? c.text : nil) else {
+        guard let text = expiredResendText(c) else {
             commandNotes[c.key] = LText(String(localized: "原文不完整，请重新输入后发送"))
             return
         }
@@ -2551,8 +2551,11 @@ final class MacSession {
         defer { if gen == sessionGen { commandBusy.remove(c.key) } }
         switch SendTimingRules.resendRoute(c, bindingTargetId: state?.binding?.targetId, target: target) {
         case .bound:
+            // 视图会先弹确认；没经确认到这里（以后新增的入口）也不静默：写一条提示，零请求。
+            if !BackgroundConfirm.granted, needsBackgroundConfirm(targetId, wire: text, direct: false) { commandNotes[c.key] = LText(Self.backgroundConfirmRefusal); return }
             _ = await send(text, mode: .queue, autoQueueDeadline: false)
         case .direct(let agent):
+            if !BackgroundConfirm.granted, needsBackgroundConfirm(targetId, wire: text, direct: true) { commandNotes[c.key] = LText(Self.backgroundConfirmRefusal); return }
             _ = await sendDirect(text, agent: agent, threadId: targetId, autoQueueDeadline: false)
         case .blocked:
             commandNotes[c.key] = LText(String(localized: "原目标或绑定已变化，请先确认会话再发送"))
@@ -2698,6 +2701,14 @@ final class MacSession {
     /// 发送守卫（权限 / 连接 / 暂停）：目标切换、线程内操作与提醒卡操作共用；返回不能发的原因，nil 为可发。
     func sendBlocker() -> String? { sendBlock()?.text }
     /// 同上，但返回可存进状态的延迟文案（语言切换后仍按当前语言显示）。
+    func sendBlock() -> LText? {
+        guard isPaired || sendOverride != nil else { return LText(String(localized: "还没有配对")) }
+        guard canControl else { return LText(Self.readOnlyNote) }
+        guard link == .connected else { return LText(String(localized: "未连接 Bridge，暂时不能发送")) }
+        if device?.paused == true { return LText(String(localized: "这台设备已暂停接收任务，发送会被拒绝")) }
+        return nil
+    }
+
     /// #225：这条消息发给这个目标前是否要先确认。判断在 Kit 的 SendGuard；owner 操作（面板、重置等）不是发给 agent 的消息，不要求确认。
     func needsBackgroundConfirm(_ targetId: String?, wire: String, direct: Bool) -> Bool {
         guard let targetId, direct || OwnerOperation.kind(ofWire: wire) == nil else { return false }
@@ -2716,13 +2727,18 @@ final class MacSession {
     }
     /// 没有经过确认就到达发送入口时的拒绝原因（零请求；界面正常会先弹确认）。
     static var backgroundConfirmRefusal: String { String(localized: "这个会话有后台命令在运行，需要先确认，消息没有发出") }
-
-    func sendBlock() -> LText? {
-        guard isPaired || sendOverride != nil else { return LText(String(localized: "还没有配对")) }
-        guard canControl else { return LText(Self.readOnlyNote) }
-        guard link == .connected else { return LText(String(localized: "未连接 Bridge，暂时不能发送")) }
-        if device?.paused == true { return LText(String(localized: "这台设备已暂停接收任务，发送会被拒绝")) }
-        return nil
+    /// 重新发送一条过期排队消息前问：路由与 resendExpired 同一来源（resendRoute），原文也与它取同一份。
+    func resendExpiredNeedsBackgroundConfirm(_ c: ApiCommand) -> Bool {
+        guard let c = commands[c.key], let targetId = c.targetId, let target = state?.targets.first(where: { $0.id == targetId }),
+              let text = expiredResendText(c) else { return false }
+        switch SendTimingRules.resendRoute(c, bindingTargetId: state?.binding?.targetId, target: target) {
+        case .bound: return needsBackgroundConfirm(targetId, wire: text, direct: false)
+        case .direct: return needsBackgroundConfirm(targetId, wire: text, direct: true)
+        case .blocked: return false
+        }
+    }
+    private func expiredResendText(_ c: ApiCommand) -> String? {
+        sent.first(where: { $0.eventKey == c.key })?.text ?? ((!c.truncated && c.text != "（内容已隐藏）") ? c.text : nil)
     }
 
     /// 在某个线程里发起的操作（切到这里 / 面板 / 任务 / 重置）：本地回显与按 replyTo 关联的回执都留在发起的线程。被守卫拦下为 nil。
@@ -3364,6 +3380,7 @@ enum ConnectionPhase: Equatable {
 }
 
 /// #225：用户已确认「仍然发送」。作用域只限确认动作发起的那一次调用（Task 本地值，随 await 传递，不是共享状态）。
+/// 注意：TaskLocal 的边界是这个 Task 及其里面再创建的所有 `Task {}`；确认后的 Task 里不要再创建会发送的子 Task，否则它们会悄悄继承放行。
 enum BackgroundConfirm {
     @TaskLocal static var granted = false
 }

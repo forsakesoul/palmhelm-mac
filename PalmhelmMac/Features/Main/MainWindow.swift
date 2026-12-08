@@ -1014,6 +1014,11 @@ struct RowView: View {
     fileprivate func run(_ action: QueuedAction, _ c: ApiCommand) {
         // 灰显或已不可用的操作一律不发请求（行内、对话框、AX 共用这一道复核）。
         guard queuedActionList(c).contains(action) else { return }
+        // #225：过期行重新发送与失败行“重试”同一口径：需要确认就弹同一个框，确认后放行这一次。
+        if action == .resend, session.resendExpiredNeedsBackgroundConfirm(c) {
+            pendingBackground = { BackgroundConfirm.$granted.withValue(true) { _ = Task { await session.resendExpired(c) } } }
+            return
+        }
         Task {
             switch action {
             case .withdraw: await session.withdrawQueued(c)
@@ -1100,7 +1105,7 @@ struct RowView: View {
                     queuedStatus(c)
                     Text("我 · \(InboundOrigin(rawValue: c.origin)?.label ?? c.origin)").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
                     queuedInteractive(MarkdownText(text: c.text, copy: MarkdownCopySource.whole(c.text, partial: c.truncated)).foregroundStyle(PalmhelmTheme.emphasis).padding(10).palmhelmMeBubble(radius: 12), c)
-                }
+                }.modifier(BackgroundConfirmDialog(pending: $pendingBackground))
             }
         case .receipt(let r):
             if ReceiptText.isSystem(r) {

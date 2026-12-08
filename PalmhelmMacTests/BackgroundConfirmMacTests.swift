@@ -14,7 +14,7 @@ final class BackgroundConfirmMacTests: XCTestCase {
 
     private func session(status: String, bg: String, count: Counter) -> MacSession {
         let s = MacSession()
-        s.state = try! JSONDecoder().decode(BridgeState.self, from: Data("{\"occupancy\":\"free\",\"binding\":{\"targetId\":\"A\",\"projectName\":\"P\",\"agentName\":\"claude\"},\"targets\":[{\"id\":\"A\",\"projectName\":\"A\",\"online\":true,\"status\":\"\(status)\"\(bg)}],\"history\":{\"highWater\":0,\"items\":[]}}".utf8))
+        s.state = try! JSONDecoder().decode(BridgeState.self, from: Data("{\"occupancy\":\"free\",\"binding\":{\"targetId\":\"A\",\"projectName\":\"P\",\"agentName\":\"claude\"},\"targets\":[{\"id\":\"A\",\"projectName\":\"A\",\"agentName\":\"claude\",\"online\":true,\"status\":\"\(status)\"\(bg)}],\"history\":{\"highWater\":0,\"items\":[]}}".utf8))
         s.link = .connected
         s.device = try? JSONDecoder().decode(DeviceInfo.self, from: Data(#"{"id":"d","name":"mac","paused":false}"#.utf8))
         s.sendOverride = { _, id in count.bump(); return MessageReceipt.stub("ek-\(id.uuidString.prefix(6))") }
@@ -79,5 +79,40 @@ final class BackgroundConfirmMacTests: XCTestCase {
         XCTAssertEqual(s.activityText(t, at: Date()), ThreadIdentity.backgroundStatusLabel(t))
         let u = session(status: "idle", bg: "", count: Counter()).state!.targets[0]
         XCTAssertNil(ThreadIdentity.backgroundStatusLabel(u))
+    }
+
+    private func expired(_ s: MacSession, direct: String?) -> ApiCommand {
+        var c = ApiCommand(key: "old", inboxSeq: 1, text: "原文", origin: "api", targetId: "A", state: "paused", reason: "queue_expired", lane: "ordinary")
+        c.device = try! JSONDecoder().decode(ApiCommand.Device.self, from: Data(#"{"id":"d","name":"mac"}"#.utf8))
+        c.directAgent = direct
+        s.commands[c.key] = c
+        return c
+    }
+
+    func testExpiredResendNeedsConfirmAndNeverFailsSilently() async {
+        for direct in [nil, "claude"] as [String?] {
+            let n = Counter(); let s = session(status: "idle", bg: ",\"backgroundCommands\":2", count: n)
+            let c = expired(s, direct: direct)
+            XCTAssertTrue(s.resendExpiredNeedsBackgroundConfirm(c), "direct=\(direct ?? "nil")")
+            await s.resendExpired(c)
+            XCTAssertEqual(n.value, 0, "未确认：零请求")
+            XCTAssertNotNil(s.commandNotes[c.key], "不静默：留一条提示")
+            await BackgroundConfirm.$granted.withValue(true) { await s.resendExpired(c) }
+            XCTAssertEqual(n.value, 1, "确认后恰好发一次")
+        }
+    }
+
+    func testExpiredResendWithoutBackgroundSendsDirectly() async {
+        let n = Counter(); let s = session(status: "idle", bg: "", count: n)
+        let c = expired(s, direct: nil)
+        XCTAssertFalse(s.resendExpiredNeedsBackgroundConfirm(c))
+        await s.resendExpired(c)
+        XCTAssertEqual(n.value, 1)
+    }
+
+    func testRailRowCarriesTheLabel() {
+        let s = session(status: "idle", bg: ",\"backgroundCommands\":2", count: Counter())
+        s.lens = .spaces
+        XCTAssertEqual(s.buildRail().rows["A"]?.backgroundLabel, ThreadIdentity.backgroundStatusLabel(s.state!.targets[0]))
     }
 }
