@@ -48,14 +48,12 @@ struct SettingsView: View {
     var body: some View {
         // 像系统设置一样侧栏始终在：原生分隔条拖到最窄再松手会把侧栏收起（#28 验收），这里立即恢复成两栏
         NavigationSplitView(columnVisibility: $columns) {
-            List(visiblePanes, selection: Binding<Pane?>(get: { effectiveSection }, set: { if let v = $0 { section = v } })) { sec in
-                Label(sec.label, systemImage: sec.symbol).tag(sec)
-            }
+            SettingsSidebar(panes: visiblePanes, selection: SwiftUI.Binding(get: { effectiveSection }, set: { section = $0 }))
             .frame(minWidth: 240)
             .navigationSplitViewColumnWidth(min: 240, ideal: 250, max: 320) // 英文标签（如 Connection、Usage and…）最窄也要完整显示
             .toolbar(removing: .sidebarToggle) // 设置窗口像系统设置一样不折叠侧边栏：去掉孤零零悬在侧栏顶部的折叠按钮
         } detail: {
-            detail.navigationTitle(effectiveSection.label).palmhelmDefaultButtons()
+            detail.navigationTitle(effectiveSection.label).palmhelmDefaultButtons().palmhelmPageBackground()
         }
         .onChange(of: columns) { _, v in if v != .all { columns = .all } }
     }
@@ -421,5 +419,58 @@ private struct UsagePrivacySettings: View {
         .task { if session.visibleUsage == nil, session.link == .connected { await session.loadUsage(session.usageWindowIntent) } } // 价格状态来自用量响应：没有就拉一次（与用量页共用同一份状态）；按当前窗口意图拉，不抢用量页正在请求的窗口
         .formStyle(.grouped)
             .palmhelmToggleStyle()
+    }
+}
+
+/// 设置侧栏：非纸感保持系统侧栏 List（系统选中色与图标色）；纸感改用与主窗口侧栏同款的选中行
+/// （accentSoft 底 + 墨线，见 InboxSidebar），纸色底盖住侧栏材质，图标与字为墨色。
+/// 系统 List 的选中高亮在 macOS 上改不了颜色，所以纸感下不用 List；上下方向键换区照旧。
+private struct SettingsSidebar: View {
+    let panes: [SettingsView.Pane]
+    @SwiftUI.Binding var selection: SettingsView.Pane
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        if PalmhelmThemeStore.shared.tokens.components != nil {
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(panes) { p in
+                        let on = p == selection
+                        Button { selection = p } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: p.symbol).font(.system(size: 15)).frame(width: 22) // 图标定宽，文字左缘对齐
+                                Text(p.label)
+                            }
+                            .foregroundStyle(PalmhelmThemeStore.shared.tokens.primaryText)
+                            .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(on ? PalmhelmTheme.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(SelectedRowFrame(selected: on))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(PalmhelmTheme.accent, lineWidth: focused && on ? 2 : 0).padding(-2)) // 键盘焦点环：只画在选中行外
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(p.label)
+                        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+            }
+            .palmhelmPageBackground()
+            .focusable(true, interactions: SegmentedRules.focusInteractions)
+            .focusEffectDisabled()
+            .focused($focused)
+            .onMoveCommand { dir in
+                guard let i = panes.firstIndex(of: selection) else { return }
+                let j = dir == .up ? i - 1 : dir == .down ? i + 1 : i
+                if panes.indices.contains(j) { selection = panes[j] }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(String(localized: "设置分区"))
+        } else {
+            List(panes, selection: SwiftUI.Binding<SettingsView.Pane?>(get: { selection }, set: { if let v = $0 { selection = v } })) { sec in
+                Label(sec.label, systemImage: sec.symbol).tag(sec)
+            }
+        }
     }
 }

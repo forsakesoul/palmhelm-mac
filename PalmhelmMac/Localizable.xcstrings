@@ -12849,6 +12849,23 @@
         }
       }
     },
+    "设置分区": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings Sections"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置分区"
+          }
+        }
+      }
+    },
     "用量与隐私": {
       "extractionState": "extracted_with_value",
       "localizations": {

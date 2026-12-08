@@ -406,7 +406,7 @@ struct TargetRowView: View, Equatable {
 }
 
 /// 选中行的轮廓：只在纸感下叠加（设计稿要求），nil 时为空视图。分支放在 body 里，主题切换时可被观察。
-private struct SelectedRowFrame: View {
+struct SelectedRowFrame: View {
     let selected: Bool
     var body: some View {
         let tokens = PalmhelmThemeStore.shared.tokens
