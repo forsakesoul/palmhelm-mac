@@ -368,19 +368,6 @@ final class BridgeEngine {
             status = .failed(LText(reason)) // Bridge 原样的 reason 码，不翻译
             networkRestarting = false
             AppEventLog.shared.mark(.bridgeStarted, .failed)
-            if reason == "listen_failed" { reportListenConflict() }
-        }
-    }
-
-    /// 状态已同步置为失败；探测在后台，晚到的结果（用户已重启）不写进新一次启动的日志。
-    private func reportListenConflict() {
-        let launch = currentLaunch
-        let port = Int(activeEnv["BRIDGE_LOCAL_API_PORT"] ?? "") ?? 47821
-        let binds = EngineSettings.binds(activeEnv["BRIDGE_LOCAL_API_BIND"] ?? "127.0.0.1")
-        Task {
-            let line = await Task.detached { ListenConflictProbe.probe(port: port, binds: binds) }.value
-            guard launch == currentLaunch else { return }
-            append(line)
         }
     }
 
