@@ -3067,7 +3067,7 @@ enum ConnectionPhase: Equatable {
     case engineOff
     case engineStarting
     case engineStopping
-    case engineFailed(LText)
+    case engineFailed(FailureReason)
     case preparingPairing
     case pairing
     // 远程模式：只看凭据、连接态与远程 Mac，不看本机 Bridge 进程
@@ -3121,7 +3121,7 @@ enum ConnectionPhase: Equatable {
         case .engineOff: String(localized: "Bridge 未启动")
         case .engineStarting: String(localized: "Bridge 启动中…")
         case .engineStopping: String(localized: "Bridge 停止中…")
-        case .engineFailed(let reason): String(localized: "Bridge 启动失败：\(reason.text)")
+        case .engineFailed(let reason): BridgeFailureText.describe(reason).headline
         case .preparingPairing: String(localized: "准备自动配对…")
         case .pairing: String(localized: "正在配对/同步…")
         case .remoteNotPaired: String(localized: "未连接远程 Mac")

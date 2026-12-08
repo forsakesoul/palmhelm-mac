@@ -23,6 +23,13 @@ enum ListenConflictProbe {
         var listeners: [Listener]?
     }
 
+    /// 一次探测的完整结果：日志行与失败卡片都由它得出（同一份事实，两处文案不会各查一次）。
+    struct Conflict: Equatable {
+        let port: Int
+        let results: [Result]
+        var logLine: String { ListenConflictProbe.describe(port: port, results: results) }
+    }
+
     static func classify(errno code: Int32) -> Outcome {
         switch code {
         case 0: .bindable
@@ -103,7 +110,13 @@ enum ListenConflictProbe {
         return rc == 0 ? 0 : errno
     }
 
-    /// 阻塞至多 `timeout` 秒；非零退出、无输出或超时返回 nil。
+    /// lsof 没有匹配项时退出码为 1 且无输出，说明端口被占用但本用户看不到占用者（其他用户或系统进程），所以 0、1 都按“查询成功”处理，空数组由文案写成“进程不可见”；
+    /// 其他退出码才是查询本身出错，返回 nil（“未能查明”）。
+    static func lsofResult(status: Int32, output: String) -> [Listener]? {
+        status == 0 || status == 1 ? parseLsof(output) : nil
+    }
+
+    /// 阻塞至多 `timeout` 秒；启动失败、超时或 lsof 自身出错返回 nil，没有可见监听者返回空数组。
     static func lsofListeners(port: Int, timeout: TimeInterval) -> [Listener]? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
@@ -115,13 +128,12 @@ enum ListenConflictProbe {
         p.terminationHandler = { _ in done.signal() }
         guard (try? p.run()) != nil else { return nil }
         if done.wait(timeout: .now() + timeout) == .timedOut { p.terminate(); return nil }
-        guard p.terminationStatus == 0, let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) else { return nil }
-        let list = parseLsof(text)
-        return list.isEmpty ? nil : list
+        guard let text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) else { return nil }
+        return lsofResult(status: p.terminationStatus, output: text)
     }
 
     /// 阻塞调用，调用方放到后台线程。整体约 2 秒上限（bind 探测是毫秒级，余量给 lsof）。
-    static func probe(port: Int, binds: [String], processProbe: BridgeProcessProbing = SystemProcessProbe()) -> String {
+    static func probe(port: Int, binds: [String], processProbe: BridgeProcessProbing = SystemProcessProbe()) -> Conflict {
         var results = binds.map { Result(bind: $0, outcome: classify(errno: bindErrno($0, port: port))) }
         if results.contains(where: { $0.outcome == .inUse }) {
             let all = lsofListeners(port: port, timeout: 1.5)
@@ -133,6 +145,6 @@ enum ListenConflictProbe {
                 } }
             }
         }
-        return describe(port: port, results: results)
+        return Conflict(port: port, results: results)
     }
 }

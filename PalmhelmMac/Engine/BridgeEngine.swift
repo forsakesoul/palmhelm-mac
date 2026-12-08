@@ -10,14 +10,14 @@ import Observation
 final class BridgeEngine {
     enum Status: Equatable {
         case stopped, starting, running, stopping
-        case failed(LText)
+        case failed(FailureReason)
         var label: String {
             switch self {
             case .stopped: String(localized: "已停止")
             case .starting: String(localized: "启动中")
             case .running: String(localized: "运行中")
             case .stopping: String(localized: "停止中")
-            case .failed(let r): String(localized: "启动失败 · \(r.text)")
+            case .failed(let r): BridgeFailureText.describe(r).headline
             }
         }
     }
@@ -102,6 +102,8 @@ final class BridgeEngine {
             || isBackground != settings.keepBridgeAfterQuit
     }
 
+    /// 最近一次 `listen_failed` 的探测结果（只读，随失败状态存在；重启后随状态清除）。
+    var lastListenConflict: ListenConflictProbe.Conflict? { if case .failed(.code(_, let c)) = status { c } else { nil } }
     /// 菜单栏 / 设置里的状态文字：运行中且与 App 解耦时标为「后台运行中」。
     var displayStatus: String { status == .running && isBackground ? String(localized: "后台运行中") : status.label }
     /// 退出 App 后 Bridge 是否继续运行：有子进程时以它的实际模式为准（设置的切换要下次启动才生效），没有时按设置。
@@ -130,7 +132,7 @@ final class BridgeEngine {
         guard process == nil else { return }
         guard settings.secretsLoaded else { append("[palmhelm] 钥匙串尚未读完，先不启动"); return } // 否则飞书 Secret 为空会以独立模式冻结运行环境
         guard let bin = settings.resolvedBinary else {
-            status = .failed(LText(String(localized: "未找到 Bridge 二进制（设置里指定路径）")))
+            status = .failed(.local(LText(String(localized: "未找到 Bridge 二进制（设置里指定路径）"))))
             return
         }
         // 监听地址按意图从当前网卡解析（一次启动只解析一次，env 与后续重启决策用同一份）
@@ -139,7 +141,7 @@ final class BridgeEngine {
         if listen.tailscale != nil,
            let n = EngineSettings.detectTailscaleDNSName(), n != settings.hostnames { settings.hostnames = n; append("[palmhelm] 已按 Tailscale 自动更正 MagicDNS 主机名") }
         if let code = settings.listenProblemCode(for: listen) { // 无效监听组合在共同启动入口拒绝（含自动启动），不把注定失败的配置交给 Bridge（A1-155 F3 建议）
-            status = .failed(LText(String(localized: "监听配置无效：\(EngineSettings.listenProblemText(code))")))
+            status = .failed(.local(LText(String(localized: "监听配置无效：\(EngineSettings.listenProblemText(code))"))))
             append("[palmhelm] 未启动：\(code)")
             return
         }
@@ -176,7 +178,7 @@ final class BridgeEngine {
             startPathMonitor()
             append("[palmhelm] 启动 \(bin)")
         } catch {
-            status = .failed(LText(String(localized: "无法启动进程")))
+            status = .failed(.local(LText(String(localized: "无法启动进程"))))
             append("[palmhelm] 启动失败：\(error.localizedDescription)")
         }
     }
@@ -341,7 +343,7 @@ final class BridgeEngine {
             activeListen = nil
         }
         if case .failed = status { return }
-        status = code == 0 ? .stopped : .failed(LText(String(localized: "退出码 \(code)")))
+        status = code == 0 ? .stopped : .failed(.local(LText(String(localized: "退出码 \(code)"))))
         append("[palmhelm] Bridge 已退出（\(code)）")
     }
 
@@ -365,7 +367,7 @@ final class BridgeEngine {
             readPortFile()
         } else if line.contains("\"msg\":\"bridge_start_failed\"") {
             let reason = line.range(of: "\"reason\":\"").map { String(line[$0.upperBound...].prefix { $0 != "\"" }) } ?? "unknown"
-            status = .failed(LText(reason)) // Bridge 原样的 reason 码，不翻译
+            status = .failed(.code(reason)) // Bridge 原样的 reason 码，显示时经 BridgeFailureText 翻译
             networkRestarting = false
             AppEventLog.shared.mark(.bridgeStarted, .failed)
             if reason == "listen_failed" { reportListenConflict() }
@@ -378,9 +380,10 @@ final class BridgeEngine {
         let port = Int(activeEnv["BRIDGE_LOCAL_API_PORT"] ?? "") ?? 47821
         let binds = EngineSettings.binds(activeEnv["BRIDGE_LOCAL_API_BIND"] ?? "127.0.0.1")
         Task {
-            let line = await Task.detached { ListenConflictProbe.probe(port: port, binds: binds) }.value
+            let conflict = await Task.detached { ListenConflictProbe.probe(port: port, binds: binds) }.value
             guard launch == currentLaunch else { return }
-            append(line)
+            append(conflict.logLine)
+            if status == .failed(.code("listen_failed")) { status = .failed(.code("listen_failed", conflict: conflict)) } // 失败卡片换成带端口与进程的文案
         }
     }
 
@@ -456,7 +459,7 @@ final class BridgeEngine {
             portFile = nil
             listenWatch = nil
         }
-        status = .failed(LText(String(localized: "后台运行记录未保存，已停止（\(Self.backgroundRecordProblemText(problem))）")))
+        status = .failed(.local(LText(String(localized: "后台运行记录未保存，已停止（\(Self.backgroundRecordProblemText(problem))）"))))
         append("[palmhelm] 刚启动的 Bridge 已停止")
     }
 

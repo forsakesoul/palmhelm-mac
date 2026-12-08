@@ -74,9 +74,11 @@ struct SettingsView: View {
                         switch engine.status {
                         case .running: Button("重启") { Task { await engine.restart() } }; Button("停止") { confirmStop = true }.tint(PalmhelmTheme.bad)
                         case .starting, .stopping: SkeletonBlock(width: 64, height: 20, cornerRadius: 6)
-                        case .stopped, .failed: Button("启动") { engine.start() }.buttonStyle(.palmhelmProminent).disabled(!settings.secretsLoaded).help(settings.secretsLoaded ? "" : ConnectionPhase.credentialsWaitText(stalled: settings.keychainStalled))
+                        case .failed: EmptyView() // 失败时按钮在下面的失败卡片里
+                        case .stopped: Button("启动") { engine.start() }.buttonStyle(.palmhelmProminent).disabled(!settings.secretsLoaded).help(settings.secretsLoaded ? "" : ConnectionPhase.credentialsWaitText(stalled: settings.keychainStalled))
                         }
                     }
+                    if case .failed(let reason) = engine.status { failureCard(reason) }
                     if engine.pendingRestart { restartBanner }
                     Toggle("随 App 启动", isOn: $settings.autoStart)
                     Toggle("退出 Palmhelm 后 Bridge 继续在后台运行", isOn: $settings.keepBridgeAfterQuit)
@@ -169,6 +171,19 @@ struct SettingsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)
+        }
+    }
+
+    /// 失败卡片：一句结果 + 下一步 + 按钮；不显示原始 JSON 与原因码。「报告问题…」按钮随 #267 S2 加。
+    private func failureCard(_ reason: FailureReason) -> some View {
+        let text = BridgeFailureText.describe(reason)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(text.headline).font(.callout.weight(.semibold)).foregroundStyle(PalmhelmTheme.bad)
+            if !text.nextStep.isEmpty { Text(text.nextStep).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText) }
+            Button("重新启动") { engine.start() }
+                .buttonStyle(.palmhelmProminent).controlSize(.small)
+                .disabled(!settings.secretsLoaded)
+                .help(settings.secretsLoaded ? "" : ConnectionPhase.credentialsWaitText(stalled: settings.keychainStalled))
         }
     }
 

@@ -909,7 +909,7 @@ final class RemoteModeTests: XCTestCase {
 
     /// 远程模式只看凭据与连接态：不看本机 Bridge 进程，也不要求 secretsLoaded。
     func testRemoteConnectionPhaseIgnoresEngineAndSecrets() {
-        func phase(_ link: MacSession.Link, credentials: Bool = true, secrets: Bool = false, engine: BridgeEngine.Status = .failed(LText("x"))) -> ConnectionPhase {
+        func phase(_ link: MacSession.Link, credentials: Bool = true, secrets: Bool = false, engine: BridgeEngine.Status = .failed(.local("x"))) -> ConnectionPhase {
             ConnectionPhase.from(mode: .remote, engineStatus: engine, portFileReady: false, credentialsLoaded: credentials, secretsLoaded: secrets, link: link)
         }
         XCTAssertEqual(phase(.notPaired), .remoteNotPaired)

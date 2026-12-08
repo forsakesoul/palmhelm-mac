@@ -49,6 +49,14 @@ final class ListenConflictProbeTests: XCTestCase {
         XCTAssertTrue(P.describe(port: 1, results: [.init(bind: "127.0.0.1", outcome: .bindable)]).contains("未能复现"))
     }
 
+    func test_lsofExitOneWithNoOutputMeansProcessNotVisibleNotUnknown() {
+        XCTAssertEqual(P.lsofResult(status: 1, output: ""), [])
+        XCTAssertEqual(P.lsofResult(status: 0, output: "p1\ncnc\nn127.0.0.1:1\n")?.map(\.pid), [1])
+        XCTAssertNil(P.lsofResult(status: 2, output: ""))
+        let c = P.Conflict(port: 9, results: [.init(bind: "127.0.0.1", outcome: .inUse, listeners: P.lsofResult(status: 1, output: ""))])
+        XCTAssertTrue(c.logLine.contains("进程不可见"))
+    }
+
     /// 真套接字：同地址被监听时报占用；通配监听者不应让探测误报（SO_REUSEADDR）。
     func test_bindErrnoMatchesGoSemantics() {
         func listener(_ ip: UInt32) -> (Int32, Int) {

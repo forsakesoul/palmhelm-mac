@@ -28,9 +28,9 @@ final class ConnectionStatusTests: XCTestCase {
     }
 
     func testFailedEngineWinsOverLink() {
-        let p = phase(.failed("退出码 1"), link: .connected)
-        XCTAssertEqual(p, .engineFailed("退出码 1"))
-        XCTAssertEqual(p.label, "Bridge 启动失败：退出码 1")
+        let p = phase(.failed(.local("退出码 1")), link: .connected)
+        XCTAssertEqual(p, .engineFailed(.local("退出码 1")))
+        XCTAssertEqual(p.label, "Bridge 没能启动：退出码 1")
         XCTAssertFalse(p.isTransitional)
     }
 

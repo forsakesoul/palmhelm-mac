@@ -319,7 +319,7 @@ final class EngineWiringTests: XCTestCase {
         rig.releaseDelay()
         await rig.settle()
         XCTAssertEqual(rig.children.count, 2, "旧的自动重启已被用户的启动作废：不会在进程崩溃后再复活出第三个")
-        XCTAssertEqual(rig.engine.status, .failed("退出码 1"))
+        XCTAssertEqual(rig.engine.status, .failed(.local("退出码 1")))
     }
 
     func testNewerRestartSupersedesAnOlderOne() async {
@@ -346,7 +346,7 @@ final class EngineWiringTests: XCTestCase {
         rig.children[1].exit(1) // 没写 bridge_started / bridge_start_failed 就退出
         await rig.settle()
         XCTAssertFalse(rig.engine.networkRestarting, "新进程自己失败退出：不能让“正在重新监听…”永久覆盖真实状态")
-        XCTAssertEqual(rig.engine.status, .failed("退出码 1"))
+        XCTAssertEqual(rig.engine.status, .failed(.local("退出码 1")))
         XCTAssertNil(rig.engine.activeListen)
         XCTAssertFalse(rig.engine.pendingRestart)
     }
@@ -374,7 +374,7 @@ final class EngineWiringTests: XCTestCase {
         rig.children[1].say("{\"msg\":\"bridge_start_failed\",\"reason\":\"config_invalid\"}")
         await rig.settle()
         XCTAssertFalse(rig.engine.networkRestarting)
-        XCTAssertEqual(rig.engine.status, .failed("config_invalid"))
+        XCTAssertEqual(rig.engine.status, .failed(.code("config_invalid")))
     }
 
     func testManualStartAfterAFailedNetworkRestartWorks() async {

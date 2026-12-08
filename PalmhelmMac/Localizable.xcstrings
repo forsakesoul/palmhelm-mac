@@ -20183,6 +20183,567 @@
           }
         }
       }
+    },
+    "Bridge 没能启动": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：%@": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：%@"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：https 证书无效": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: the https certificate is invalid"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：https 证书无效"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：上一次停止还没有结束": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: the previous stop hasn't finished"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：上一次停止还没有结束"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：同一个数据目录已有 Bridge 在运行": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: another Bridge is already using this data directory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：同一个数据目录已有 Bridge 在运行"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：启动过程中出错": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: something went wrong while starting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：启动过程中出错"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：地址 %@ 已不在本机": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: address %@ is no longer on this Mac"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：地址 %@ 已不在本机"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：地址 %@ 无法监听": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: can't listen on address %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：地址 %@ 无法监听"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：数据目录不可用": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: the data directory is unusable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：数据目录不可用"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：无法取得数据目录的运行锁": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: the data directory lock can't be taken"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：无法取得数据目录的运行锁"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：无法启用 https 直连": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: https direct connection is unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：无法启用 https 直连"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：无法打开数据库": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: the database can't be opened"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：无法打开数据库"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：监听端口不可用": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: the listening port is unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：监听端口不可用"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：端口 %@ 被占用": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: port %@ is in use"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：端口 %@ 被占用"
+          }
+        }
+      }
+    },
+    "Bridge 没能启动：设备身份记录无法读取": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge could not start: the device identity record can't be read"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 没能启动：设备身份记录无法读取"
+          }
+        }
+      }
+    },
+    "关掉 设置 → 连接与设备 里的 https 直连后点「重新启动」。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off https direct connection in Settings → Connection & Devices, then click Restart."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关掉 设置 → 连接与设备 里的 https 直连后点「重新启动」。"
+          }
+        }
+      }
+    },
+    "到 设置 → 日志 查看详情后点「重新启动」。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See Settings → Logs for details, then click Restart."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到 设置 → 日志 查看详情后点「重新启动」。"
+          }
+        }
+      }
+    },
+    "占用进程 %@。停掉它，或在 设置 → 连接与设备 里换一个端口。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held by %@. Stop it, or pick another port in Settings → Connection & Devices."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占用进程 %@。停掉它，或在 设置 → 连接与设备 里换一个端口。"
+          }
+        }
+      }
+    },
+    "占用进程不可见（可能属于其他用户或系统）。在 设置 → 连接与设备 里换一个端口。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The process holding it isn't visible (it may belong to another user or the system). Pick another port in Settings → Connection & Devices."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占用进程不可见（可能属于其他用户或系统）。在 设置 → 连接与设备 里换一个端口。"
+          }
+        }
+      }
+    },
+    "占用进程是另一个 Palmhelm Bridge。退出另一份 Palmhelm 或停掉它，再点「重新启动」。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The port is held by another Palmhelm Bridge. Quit the other Palmhelm or stop it, then click Restart."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "占用进程是另一个 Palmhelm Bridge。退出另一份 Palmhelm 或停掉它，再点「重新启动」。"
+          }
+        }
+      }
+    },
+    "在 设置 → 引擎 里换一个可写的数据目录，或检查目录权限后点「重新启动」。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a writable data directory in Settings → Engine, or check its permissions, then click Restart."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 设置 → 引擎 里换一个可写的数据目录，或检查目录权限后点「重新启动」。"
+          }
+        }
+      }
+    },
+    "数据目录里的身份记录已损坏。可以从备份恢复，或换一个数据目录重新开始。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The identity record in the data directory is damaged. Restore it from a backup, or start over with another data directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据目录里的身份记录已损坏。可以从备份恢复，或换一个数据目录重新开始。"
+          }
+        }
+      }
+    },
+    "未能查明占用进程。在 设置 → 连接与设备 里换一个端口。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't tell which process holds it. Pick another port in Settings → Connection & Devices."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能查明占用进程。在 设置 → 连接与设备 里换一个端口。"
+          }
+        }
+      }
+    },
+    "检查数据目录是否可写、磁盘是否已满，然后点「重新启动」。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that the data directory is writable and the disk isn't full, then click Restart."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查数据目录是否可写、磁盘是否已满，然后点「重新启动」。"
+          }
+        }
+      }
+    },
+    "检查数据目录的权限与磁盘空间；仍失败时换一个数据目录。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the data directory's permissions and disk space; if it still fails, use another data directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查数据目录的权限与磁盘空间；仍失败时换一个数据目录。"
+          }
+        }
+      }
+    },
+    "检查这项配置的值后点「重新启动」。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the value of this setting, then click Restart."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查这项配置的值后点「重新启动」。"
+          }
+        }
+      }
+    },
+    "点「重新启动」再试一次；仍失败时到 设置 → 日志 查看详情。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Restart to try again; if it still fails, see Settings → Logs for details."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点「重新启动」再试一次；仍失败时到 设置 → 日志 查看详情。"
+          }
+        }
+      }
+    },
+    "端口可能被其他程序占用。在 设置 → 连接与设备 里换一个端口，或停掉占用它的程序。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The port may be in use by another program. Pick another port in Settings → Connection & Devices, or stop the program using it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端口可能被其他程序占用。在 设置 → 连接与设备 里换一个端口，或停掉占用它的程序。"
+          }
+        }
+      }
+    },
+    "等几秒后点「重新启动」。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait a few seconds, then click Restart."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等几秒后点「重新启动」。"
+          }
+        }
+      }
+    },
+    "网络刚变化过。稍后点「重新启动」，或在 设置 → 连接与设备 检查监听地址。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The network just changed. Click Restart in a moment, or check the listening addresses in Settings → Connection & Devices."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络刚变化过。稍后点「重新启动」，或在 设置 → 连接与设备 检查监听地址。"
+          }
+        }
+      }
+    },
+    "补上这项配置后点「重新启动」。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add this setting, then click Restart."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补上这项配置后点「重新启动」。"
+          }
+        }
+      }
+    },
+    "退出另一份 Palmhelm 或停掉那个 Bridge，再点「重新启动」。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit the other Palmhelm or stop that Bridge, then click Restart."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出另一份 Palmhelm 或停掉那个 Bridge，再点「重新启动」。"
+          }
+        }
+      }
+    },
+    "重新启动": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新启动"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

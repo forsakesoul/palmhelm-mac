@@ -821,8 +821,8 @@ final class BackgroundRestartQuitTests: XCTestCase {
         XCTAssertFalse(rig.engine.childRunning)
         XCTAssertFalse(rig.engine.isBackground)
         guard case .failed(let reason) = rig.engine.status else { return XCTFail("应显示失败/已停止：\(rig.engine.status)") }
-        XCTAssertTrue(reason.text.contains("已停止"))
-        XCTAssertTrue(rig.engine.displayStatus.hasPrefix("启动失败"), "界面不能显示「后台运行中」")
+        XCTAssertTrue(BridgeFailureText.describe(reason).headline.contains("已停止"))
+        XCTAssertTrue(rig.engine.displayStatus.hasPrefix("Bridge 没能启动"), "界面不能显示「后台运行中」")
     }
 
     func testForegroundRestartKeepsOriginalQuitPath() throws {
