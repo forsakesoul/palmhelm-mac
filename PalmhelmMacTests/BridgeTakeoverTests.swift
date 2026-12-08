@@ -970,7 +970,7 @@ final class ForeignCopyTests: XCTestCase {
         XCTAssertEqual(TakeoverPolicy.decide(record: rec("/tmp/A/Palmhelm.app" + suffix), snapshot: BridgeProcessSnapshot(pid: 77, startMicros: 999, executable: canonicalPath("/tmp/A/Palmhelm.app" + suffix)), dataDir: "/d", executable: mine, binaryDigest: nil), .none, "pid 被复用：不是")
     }
 
-    func testDisplayLocationShowsOnlyAppAndParentWithHomeAsTilde() {
+    func testDisplayLocationShowsFullParentWithHomeAsTilde() {
         XCTAssertEqual(BridgeStartFailure.displayLocation(appPath: "/h/Downloads/Palmhelm.app", home: "/h"), "~/Downloads/Palmhelm.app")
         XCTAssertEqual(BridgeStartFailure.displayLocation(appPath: "/tmp/A/Palmhelm.app", home: "/h"), "/tmp/A/Palmhelm.app")
     }
@@ -999,6 +999,17 @@ final class ForeignCopyTests: XCTestCase {
         XCTAssertEqual(rig.engine.status, before)
         XCTAssertNotNil(rig.engine.foreignCopy)
         XCTAssertTrue(rig.launched.isEmpty && rig.signals.isEmpty)
+    }
+
+    func testRestartPathAlsoKeepsTheNotice() async throws {
+        let (rig, _) = try foreignRig()
+        await rig.engine.takeOverRunningBridge()
+        let before = rig.engine.status
+        await rig.engine.restart() // 「立即重启」横幅等走 performRestart 的入口
+        XCTAssertEqual(rig.engine.status, before)
+        XCTAssertNotNil(rig.engine.foreignCopy)
+        XCTAssertEqual(rig.engine.lastFailureReason, "foreign_copy")
+        XCTAssertTrue(rig.signals.isEmpty && rig.launched.isEmpty, "零信号、零启动")
     }
 
     // MARK: I3 非 Palmhelm 进程
@@ -1066,6 +1077,7 @@ final class ForeignCopyTests: XCTestCase {
         let (rig, _) = try foreignRig(appRunning: ["/tmp/A/Palmhelm.app"])
         await rig.engine.takeOverRunningBridge()
         XCTAssertEqual(rig.engine.foreignCopy?.appRunning, true)
+        XCTAssertEqual(rig.engine.foreignCopy?.location, "/tmp/A/Palmhelm.app", "那份 App 还开着：位置取它实际运行的路径，不是记录里的")
         await rig.engine.replaceForeignCopy()
         XCTAssertTrue(rig.signals.isEmpty && rig.launched.isEmpty, "那份 App 还开着：不替换")
         // 退出那份 App 后「重新检查」（= start）出现可替换的提示

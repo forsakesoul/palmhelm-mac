@@ -125,8 +125,6 @@ final class BridgeEngine {
     /// 用户 / 自动启动入口：作废任何等待中或进行中的重启（用户明确要启动，不能再被旧的自动重启接管）。
     func start() {
         invalidateRestart()
-        // 通用「启动」也先复核（#203 I7）：另一份 Palmhelm 的后台 Bridge 还在时保持原来的提示，不去撞端口 / 单实例锁而变成 app_already_running。
-        if let f = foreignCopyCheck(), f.decision == .foreignCopy { show(f); return }
         startProcess()
     }
 
@@ -140,7 +138,8 @@ final class BridgeEngine {
         let record: EngineChildRecord
         let snapshot: BridgeProcessSnapshot
         let decision: TakeoverDecision
-        let appRunning: Bool
+        let otherApps: [String]
+        var appRunning: Bool { !otherApps.isEmpty }
     }
 
     /// 数据目录里的后台 Bridge 记录对应的进程此刻是否是「另一份 Palmhelm 的 Bridge」。每次都现取记录与进程快照（不沿用旧的）；
@@ -150,12 +149,13 @@ final class BridgeEngine {
         let dir = settings.dataDir
         guard let record = EngineChildRecord.load(dataDir: dir), let snap = processProbe.snapshot(for: record.processIdentity) else { return nil }
         let decision = TakeoverPolicy.decide(record: record, snapshot: snap, dataDir: dir, executable: bin, binaryDigest: nil)
-        return ForeignCheck(record: record, snapshot: snap, decision: decision, appRunning: !otherAppInstances().isEmpty)
+        return ForeignCheck(record: record, snapshot: snap, decision: decision, otherApps: otherAppInstances())
     }
 
     /// 只提示，不动那份 Bridge：失败原因 foreign_copy。
     private func show(_ f: ForeignCheck) {
-        let location = BridgeStartFailure.displayLocation(appPath: TakeoverPolicy.appPath(ofBridge: f.record.executable) ?? f.record.executable)
+        // 那份 App 还开着时，位置以它实际运行的路径为准（Bridge 记录里的可能是它更新前的包）；已退出才用记录里 Bridge 所属的 App。
+        let location = BridgeStartFailure.displayLocation(appPath: f.otherApps.first ?? TakeoverPolicy.appPath(ofBridge: f.record.executable) ?? f.record.executable)
         foreignCopy = ForeignCopyNotice(location: location, appRunning: f.appRunning)
         lastFailureReason = BridgeStartFailure.foreignCopyCode
         status = .failed(LText(BridgeStartFailure.foreignCopy(location: location, appRunning: f.appRunning)))
@@ -195,6 +195,9 @@ final class BridgeEngine {
     private func startProcess() {
         guard settings.connectionMode == .local, !startBlocked else { return }
         guard process == nil else { return }
+        // #203 I7：所有启动路径（含「立即重启」横幅等走 performRestart 的入口）都先复核：另一份 Palmhelm 的后台 Bridge 还在时保持提示，
+        // 不去撞端口 / 单实例锁而变成 app_already_running。replaceForeignCopy 的 restart 走到这里时旧进程已停，快照为 nil，不受影响。
+        if let f = foreignCopyCheck(), f.decision == .foreignCopy { show(f); return }
         foreignCopy = nil
         guard settings.secretsLoaded else { append("[palmhelm] 钥匙串尚未读完，先不启动"); return } // 否则飞书 Secret 为空会以独立模式冻结运行环境
         guard let bin = settings.resolvedBinary else {
@@ -557,7 +560,7 @@ final class BridgeEngine {
         let decision = TakeoverPolicy.decide(record: record, snapshot: snap, dataDir: dir, executable: bin, binaryDigest: BinaryDigest.of(bin))
         if decision == .foreignCopy {
             // 不自动抢占：只提示，由用户在设置里确认（replaceForeignCopy）；随后的「随 App 启动」也会被 start() 的复核拦下。
-            show(ForeignCheck(record: record, snapshot: snap, decision: decision, appRunning: !otherAppInstances().isEmpty))
+            show(ForeignCheck(record: record, snapshot: snap, decision: decision, otherApps: otherAppInstances()))
             append("[palmhelm] 另一份 Palmhelm 启动的 Bridge 正在后台运行（pid \(snap.pid)），未接管")
             appEvents.mark(.takeover, .failed)
             return
