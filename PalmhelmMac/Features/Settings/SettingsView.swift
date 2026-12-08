@@ -14,25 +14,25 @@ struct SettingsView: View {
     /// 设置窗口（h10c M5）：原生侧栏 7 区。各区内容原样迁自原来的 Tab，行为不变（监听地址等属 h8）；
     /// 换区 / 换主题都只改本视图的选中项与可观察的主题存储，不重建 EngineSettings / BridgeEngine / Session，也不会产生「引擎待重启」。
     enum Pane: String, CaseIterable, Identifiable {
-        case appearance, engine, connection, feishu, usagePrivacy, logs, about
+        case appearance, engine, connection, launchDirs, feishu, usagePrivacy, logs, about
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .appearance: String(localized: "外观"); case .engine: String(localized: "引擎"); case .connection: String(localized: "连接与设备"); case .feishu: String(localized: "飞书")
+            case .appearance: String(localized: "外观"); case .engine: String(localized: "引擎"); case .connection: String(localized: "连接与设备"); case .launchDirs: String(localized: "常用目录"); case .feishu: String(localized: "飞书")
             case .usagePrivacy: String(localized: "用量与隐私"); case .logs: String(localized: "日志"); case .about: String(localized: "关于")
             }
         }
         var symbol: String {
             switch self {
-            case .appearance: "paintpalette"; case .engine: "cpu"; case .connection: "antenna.radiowaves.left.and.right"; case .feishu: "message"
+            case .appearance: "paintpalette"; case .engine: "cpu"; case .connection: "antenna.radiowaves.left.and.right"; case .launchDirs: "folder"; case .feishu: "message"
             case .usagePrivacy: "hand.raised"; case .logs: "doc.text"; case .about: "info.circle"
             }
         }
-        /// 远程模式下不适用的区：本机引擎、飞书、本机日志。本机模式显示全部。
+        /// 远程模式下不适用的区：本机引擎、常用目录（读写本机 Bridge 的文件）、飞书、本机日志。本机模式显示全部。
         static func visible(for mode: ConnectionMode) -> [Pane] {
             switch mode {
             case .local: allCases
-            case .remote: allCases.filter { $0 != .engine && $0 != .feishu && $0 != .logs }
+            case .remote: allCases.filter { $0 != .engine && $0 != .feishu && $0 != .logs && $0 != .launchDirs }
             }
         }
     }
@@ -124,6 +124,10 @@ struct SettingsView: View {
         }.palmhelmListSurface()
             .formStyle(.grouped)
             .palmhelmToggleStyle()
+        case .launchDirs:
+        Form { SwiftUI.Group { LaunchDirsRows() }.palmhelmListRows() }.palmhelmListSurface()
+            .palmhelmToggleStyle()
+            .formStyle(.grouped)
         case .feishu:
         Form {
             SwiftUI.Group {
