@@ -319,6 +319,18 @@ final class ApprovalSubmissionMacTests: XCTestCase {
         XCTAssertNotEqual(s.decideError["a1"]?.text, "这台电脑上的 Bridge 还不支持交回终端，请更新 Mac 上的 Palmhelm", "同一个 400 对允许沿用原文案")
     }
 
+    func testReleaseOnQuestionOrPlanCardWith400DoesNotShowTheUpgradeText() async {
+        for kind in ["question", "plan"] {
+            let (s, script) = fixture()
+            s.approvals["a1"] = Self.view("a1", kind: kind)
+            script.onPost { throw BridgeError.http(status: 400) }
+            let a = s.approvals["a1"]!
+            XCTAssertNotEqual(a.pendingKind, .approval)
+            _ = await s.release(a)
+            XCTAssertNotEqual(s.decideError["a1"]?.text, "这台电脑上的 Bridge 还不支持交回终端，请更新 Mac 上的 Palmhelm", kind)
+        }
+    }
+
     func testSecondSubmissionWhileOpenSendsNothing() async {
         let (s, script) = fixture()
         let a = s.approvals["a1"]!
