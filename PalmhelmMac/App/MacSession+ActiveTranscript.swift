@@ -108,7 +108,7 @@ extension MacSession {
     }
 
     /// 首屏补齐（#111）：首页字节预算被大段工具输出占满时只回少量条目甚至空页；条目不足且还有更早历史时继续取下一页，
-    /// 不等用户操作。是否继续、何时停（上限 4 页、游标不前进、窗口离开最新、快照作废）由 Kit 的 wantsInitialFill 决定；
+    /// 不等用户操作。是否继续、何时停（上限 12 页；首屏不足时手动加载会重新开启；游标不前进、窗口离开最新、快照作废）由 Kit 的 wantsInitialFill 决定；
     /// 这里只核对仍是当前激活线程，请求照走 loadTranscriptOlder（同一套准入、单飞与快照守卫）。失败不重试，交还给手动加载。
     func continueInitialFill(_ id: String) async {
         guard transcripts[id]?.wantsInitialFill == true, transcriptActivation.current?.targetId == id else { return }
