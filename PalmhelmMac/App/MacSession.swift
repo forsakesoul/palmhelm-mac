@@ -1172,6 +1172,7 @@ final class MacSession {
     private func settleAfterFailure(_ key: SubmissionKey, _ error: Error) async -> Bool {
         if submissions.record(key)?.phase == .reconciling { await reconcileOne(key); decideError[key.approvalId] = nil; return true }
         if submissions.hasOpenRecord(scope: key.scope, approvalId: key.approvalId) { decideError[key.approvalId] = nil; return true }
+        if submissions.record(key)?.isSettled == true { decideError[key.approvalId] = nil; announceSettled(key); return true } // 401 已结算为设备失效：只显示状态机的文案，不再写“提交失败”
         return false
     }
 

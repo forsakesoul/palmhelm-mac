@@ -175,6 +175,14 @@ final class ApprovalSubmissionMacTests: XCTestCase {
         XCTAssertEqual(c4, .unconfirmed, "409 后核对也失败：等重连")
     }
 
+    func testPost401ShowsOnlyTheDeviceLostText() async {
+        let (s, script) = fixture()
+        script.onPost { throw BridgeError.http(status: 401) }
+        await s.decide(s.approvals["a1"]!, .allowOnce)
+        XCTAssertEqual(phase(s), .settled(.refused(.auth)))
+        XCTAssertNil(s.decideError["a1"], "卡片只显示设备失效，不再写“提交失败”")
+    }
+
     func testReconcileStatusMapping() async {
         func run(_ f: @escaping @Sendable () throws -> ApprovalDetail) async -> SubmissionPhase? {
             let (s, script) = fixture()
