@@ -46,7 +46,7 @@ final class InitialFillMacTests: XCTestCase {
     @MainActor
     func testFillStopsAtThePageCapAndDoesNotRetryAFailure() async {
         var all: [String?: Result<TranscriptPage, Error>] = [nil: .success(page(["m99"], before: "c1"))]
-        for i in 1..<10 { all["c\(i)"] = .success(page([], before: "c\(i + 1)")) }
+        for i in 1..<(TranscriptThread.fillMaxPages + 5) { all["c\(i)"] = .success(page([], before: "c\(i + 1)")) }
         let capped = PagedClient(all)
         let s = session(capped)
         await s.loadTranscriptLatest("A")
