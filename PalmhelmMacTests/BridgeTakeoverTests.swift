@@ -938,3 +938,150 @@ final class BinaryDigestTests: XCTestCase {
         XCTAssertNil(BinaryDigest.of(dir + "/missing"))
     }
 }
+
+// #203：另一份 Palmhelm（路径不同的 .app）启动的后台 Bridge。只提示，用户确认后才停；动作时重新核对；非 Palmhelm 进程不会走到这里。
+@MainActor
+final class ForeignCopyTests: XCTestCase {
+    private let suffix = "/Contents/Resources/palmhelm-bridge"
+
+    private func foreignRig(autoStart: Bool = false, appRunning: [String] = []) throws -> (TakeoverRig, String) {
+        let rig = try TakeoverRig(keepAfterQuit: true)
+        rig.settings.autoStart = autoStart
+        let exe = rig.root + "/A/Palmhelm.app" + suffix
+        try rig.seedRunningBridge(executable: exe)
+        rig.engine.otherAppInstances = { appRunning }
+        return (rig, exe)
+    }
+
+    // MARK: 判定
+
+    func testDecideReturnsForeignCopyOnlyForABundledBridgeAtAnotherPath() {
+        func rec(_ exe: String) -> EngineChildRecord {
+            EngineChildRecord(background: true, pid: 77, startMicros: 500, executable: canonicalPath(exe), binaryDigest: "d1", dataDir: canonicalPath("/d"), environment: [:], listen: TakeoverRig.loopback)
+        }
+        func decide(_ r: EngineChildRecord, bin: String) -> TakeoverDecision {
+            TakeoverPolicy.decide(record: r, snapshot: BridgeProcessSnapshot(pid: 77, startMicros: 500, executable: r.executable), dataDir: "/d", executable: bin, binaryDigest: nil)
+        }
+        let mine = "/Applications/Palmhelm.app" + suffix
+        XCTAssertEqual(decide(rec("/tmp/A/Palmhelm.app" + suffix), bin: mine), .foreignCopy)
+        XCTAssertEqual(decide(rec("/usr/local/bin/other"), bin: mine), .none, "不是 Palmhelm 内置路径：不碰")
+        XCTAssertEqual(decide(rec("/tmp/palmhelm-bridge"), bin: mine), .none)
+        XCTAssertEqual(TakeoverPolicy.decide(record: rec(mine), snapshot: BridgeProcessSnapshot(pid: 77, startMicros: 500, executable: canonicalPath(mine)), dataDir: "/d", executable: mine, binaryDigest: "d1"), .adopt, "同一路径照旧")
+        XCTAssertEqual(TakeoverPolicy.decide(record: rec("/tmp/A/Palmhelm.app" + suffix), snapshot: BridgeProcessSnapshot(pid: 77, startMicros: 999, executable: canonicalPath("/tmp/A/Palmhelm.app" + suffix)), dataDir: "/d", executable: mine, binaryDigest: nil), .none, "pid 被复用：不是")
+    }
+
+    func testDisplayLocationShowsOnlyAppAndParentWithHomeAsTilde() {
+        XCTAssertEqual(BridgeStartFailure.displayLocation(appPath: "/h/Downloads/Palmhelm.app", home: "/h"), "~/Downloads/Palmhelm.app")
+        XCTAssertEqual(BridgeStartFailure.displayLocation(appPath: "/tmp/A/Palmhelm.app", home: "/h"), "/tmp/A/Palmhelm.app")
+    }
+
+    // MARK: I1 不自动抢占
+
+    func testBootShowsNoticeAndNeverStopsOrStartsEvenWithAutoStart() async throws {
+        let (rig, _) = try foreignRig(autoStart: true)
+        await rig.engine.bootOnLaunch()
+        guard case .failed = rig.engine.status else { return XCTFail("应显示失败提示：\(rig.engine.status)") }
+        XCTAssertEqual(rig.engine.lastFailureReason, "foreign_copy")
+        XCTAssertEqual(rig.engine.foreignCopy?.appRunning, false)
+        XCTAssertTrue(rig.engine.foreignCopy?.location.hasSuffix("/A/Palmhelm.app") == true)
+        XCTAssertTrue(rig.signals.isEmpty, "不发任何信号")
+        XCTAssertTrue(rig.launched.isEmpty, "「随 App 启动」也不会启动")
+        XCTAssertNotNil(rig.probe.table[4242], "旧 Bridge 仍在")
+    }
+
+    // MARK: I7 通用「启动」不覆盖提示
+
+    func testGenericStartKeepsTheNoticeInsteadOfAppAlreadyRunning() async throws {
+        let (rig, _) = try foreignRig()
+        await rig.engine.takeOverRunningBridge()
+        let before = rig.engine.status
+        rig.engine.start()
+        XCTAssertEqual(rig.engine.status, before)
+        XCTAssertNotNil(rig.engine.foreignCopy)
+        XCTAssertTrue(rig.launched.isEmpty && rig.signals.isEmpty)
+    }
+
+    // MARK: I3 非 Palmhelm 进程
+
+    func testNonPalmhelmProcessNeverGetsAReplaceNotice() async throws {
+        let rig = try TakeoverRig(keepAfterQuit: true)
+        rig.engine.otherAppInstances = { [] }
+        try rig.seedRunningBridge(executable: rig.root + "/nc")
+        await rig.engine.takeOverRunningBridge()
+        XCTAssertNil(rig.engine.foreignCopy)
+        XCTAssertEqual(rig.engine.status, .stopped)
+        rig.engine.start()
+        XCTAssertEqual(rig.launched.count, 1, "照旧走现有启动路径（端口/锁冲突由它提示）")
+        XCTAssertTrue(rig.signals.isEmpty)
+    }
+
+    // MARK: I2/I4 替换
+
+    func testReplaceStopsTheForeignBridgeThenStartsFromThisApp() async throws {
+        let (rig, _) = try foreignRig()
+        await rig.engine.takeOverRunningBridge()
+        await rig.engine.replaceForeignCopy()
+        XCTAssertEqual(rig.signals.map(\.sig), [SIGTERM])
+        XCTAssertEqual(rig.signals.map(\.pid), [4242])
+        XCTAssertEqual(rig.launched.count, 1)
+        XCTAssertEqual(rig.engine.status, .starting)
+        XCTAssertNil(rig.engine.foreignCopy)
+    }
+
+    func testRapidDoubleClickStopsAndStartsOnce() async throws {
+        let (rig, _) = try foreignRig()
+        await rig.engine.takeOverRunningBridge()
+        async let a: Void = rig.engine.replaceForeignCopy()
+        async let b: Void = rig.engine.replaceForeignCopy()
+        _ = await (a, b)
+        await rig.engine.replaceForeignCopy()
+        XCTAssertEqual(rig.signals.count, 1)
+        XCTAssertEqual(rig.launched.count, 1)
+    }
+
+    func testBridgeGoneBeforeClickJustStarts() async throws {
+        let (rig, _) = try foreignRig()
+        await rig.engine.takeOverRunningBridge()
+        rig.probe.table[4242] = nil
+        await rig.engine.replaceForeignCopy()
+        XCTAssertTrue(rig.signals.isEmpty)
+        XCTAssertEqual(rig.launched.count, 1)
+        XCTAssertEqual(EngineChildRecord.load(dataDir: rig.dataDir)?.executable, canonicalPath(rig.binary), "陈旧记录已清掉（现在是这份 App 新进程的记录）")
+    }
+
+    func testReusedPidAtClickTimeSendsNoSignalAndWithdrawsTheNotice() async throws {
+        let (rig, exe) = try foreignRig()
+        await rig.engine.takeOverRunningBridge()
+        rig.probe.table[4242] = BridgeProcessSnapshot(pid: 4242, startMicros: 9_999, executable: canonicalPath(exe))
+        await rig.engine.replaceForeignCopy()
+        XCTAssertTrue(rig.signals.isEmpty)
+        XCTAssertTrue(rig.launched.isEmpty)
+        XCTAssertNil(rig.engine.foreignCopy)
+        XCTAssertEqual(rig.engine.status, .stopped)
+    }
+
+    // MARK: I6 另一份 App 还开着
+
+    func testRunningOtherAppShowsQuitFirstAndOffersNoReplace() async throws {
+        let (rig, _) = try foreignRig(appRunning: ["/tmp/A/Palmhelm.app"])
+        await rig.engine.takeOverRunningBridge()
+        XCTAssertEqual(rig.engine.foreignCopy?.appRunning, true)
+        await rig.engine.replaceForeignCopy()
+        XCTAssertTrue(rig.signals.isEmpty && rig.launched.isEmpty, "那份 App 还开着：不替换")
+        // 退出那份 App 后「重新检查」（= start）出现可替换的提示
+        rig.engine.otherAppInstances = { [] }
+        rig.engine.start()
+        XCTAssertEqual(rig.engine.foreignCopy?.appRunning, false)
+        XCTAssertTrue(rig.signals.isEmpty && rig.launched.isEmpty)
+    }
+
+    func testOtherAppReopenedBetweenNoticeAndClickBlocksTheReplace() async throws {
+        let (rig, _) = try foreignRig()
+        await rig.engine.takeOverRunningBridge()
+        XCTAssertEqual(rig.engine.foreignCopy?.appRunning, false)
+        rig.engine.otherAppInstances = { ["/tmp/A/Palmhelm.app"] }
+        await rig.engine.replaceForeignCopy()
+        XCTAssertTrue(rig.signals.isEmpty && rig.launched.isEmpty)
+        XCTAssertEqual(rig.engine.foreignCopy?.appRunning, true)
+    }
+}

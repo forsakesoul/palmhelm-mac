@@ -77,7 +77,12 @@ struct SettingsView: View {
                         case .starting, .stopping: SkeletonBlock(width: 64, height: 20, cornerRadius: 6)
                         case .stopped, .failed:
                             if case .failed = engine.status { Button("报告问题…") { reportShown = true } }
-                            Button("启动") { engine.start() }.buttonStyle(.palmhelmProminent).disabled(!settings.secretsLoaded).help(settings.secretsLoaded ? "" : ConnectionPhase.credentialsWaitText(stalled: settings.keychainStalled))
+                            // #203：另一份 Palmhelm 的后台 Bridge 占着数据目录：那份 App 已退出才给替换；还开着时「启动」改称「重新检查」（退出它后再核对一遍）
+                            let foreign: BridgeEngine.ForeignCopyNotice? = { if case .failed = engine.status { engine.foreignCopy } else { nil } }()
+                            if let foreign, !foreign.appRunning {
+                                Button("停止它并从这份 App 启动") { Task { await engine.replaceForeignCopy() } }.buttonStyle(.palmhelmProminent).disabled(!settings.secretsLoaded || engine.backgroundRestartInFlight)
+                            }
+                            Button(foreign?.appRunning == true ? "重新检查" : "启动") { engine.start() }.buttonStyle(.palmhelmProminent).disabled(!settings.secretsLoaded).help(settings.secretsLoaded ? "" : ConnectionPhase.credentialsWaitText(stalled: settings.keychainStalled))
                         }
                     }
                     if engine.pendingRestart { restartBanner }
@@ -85,6 +90,7 @@ struct SettingsView: View {
                     Toggle("退出 Palmhelm 后 Bridge 继续在后台运行", isOn: $settings.keepBridgeAfterQuit)
                     Text("开启后，退出 Palmhelm（⌘Q、菜单或 Dock）不会停止 Bridge，手机仍可连接；下次打开 Palmhelm 会接管它。切换在下次启动 Bridge 时生效。")
                         .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                    Text("如果有另一份 Palmhelm（其他位置的副本）打开，会提示你替换。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     Toggle("退出 Palmhelm 前确认", isOn: $settings.confirmQuit)
                     Text("关闭后退出不再询问。系统注销、重启、关机与脚本退出本来就不询问。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     TextField("数据目录", text: $settings.dataDir)

@@ -8,6 +8,21 @@ enum BridgeStartFailure {
         String(localized: "\(summary(reason))（\(reason)）")
     }
 
+    /// #203：另一份 Palmhelm 启动的后台 Bridge 占着这个数据目录。location 已脱敏（只有 .app 名和所在目录，主目录显示为 ~）。
+    static let foreignCopyCode = "foreign_copy"
+    static func foreignCopy(location: String, appRunning: Bool) -> String {
+        appRunning
+            ? String(localized: "另一份 Palmhelm 正在运行，请先退出它。位置：\(location)（\(foreignCopyCode)）")
+            : String(localized: "另一份 Palmhelm 启动的 Bridge 正在后台运行。位置：\(location)（\(foreignCopyCode)）")
+    }
+
+    static func displayLocation(appPath: String, home: String = NSHomeDirectory()) -> String {
+        let url = URL(fileURLWithPath: appPath)
+        var dir = url.deletingLastPathComponent().path
+        if dir == home { dir = "~" } else if dir.hasPrefix(home + "/") { dir = "~" + dir.dropFirst(home.count) }
+        return dir + "/" + url.lastPathComponent
+    }
+
     private static func summary(_ r: String) -> String {
         if r.hasPrefix("config_missing:") { return String(localized: "缺少配置 \(String(r.dropFirst(15)))，在设置里补全后再启动") }
         if r.hasPrefix("config_invalid:") { return String(localized: "配置 \(String(r.dropFirst(15))) 无效，在设置里改正后再启动") }

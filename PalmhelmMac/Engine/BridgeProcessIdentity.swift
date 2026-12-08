@@ -54,7 +54,7 @@ struct SystemProcessProbe: BridgeProcessProbing {
         let t = info.kp_proc.p_starttime
         let start = Int64(t.tv_sec) * 1_000_000 + Int64(t.tv_usec)
         let path = pathSize > 0 ? String(decoding: buf.prefix(Int(pathSize)).map { UInt8(bitPattern: $0) }, as: UTF8.self) : nil
-        let bundleSuffix = ".app/Contents/Resources/palmhelm-bridge"
+        let bundleSuffix = TakeoverPolicy.bundledBridgeSuffix
         if let recorded, recorded.startMicros == start, recorded.executable != path,
            recorded.executable.hasSuffix(bundleSuffix), path?.hasSuffix(bundleSuffix) != false,
            let launched = Self.launchExecutable(pid: pid), canonicalPath(launched) == recorded.executable {
@@ -277,15 +277,29 @@ enum TakeoverDecision: Equatable {
     case adopt
     /// 身份相符但内容与当前 App 内置的不同（App 已更新）：先停掉，再按新版本启动。
     case replace
+    /// 身份逐项相符，只是可执行路径是另一份 Palmhelm（.app 包）里的内置 Bridge：不自动接管、不自动停，由用户确认后才替换。
+    case foreignCopy
 }
 
 enum TakeoverPolicy {
+    /// 任何一份 Palmhelm 内置 Bridge 的路径后缀。
+    static let bundledBridgeSuffix = ".app/Contents/Resources/palmhelm-bridge"
+
+    /// 内置 Bridge 路径 → 它所在的 .app 路径；不是内置 Bridge 路径时为 nil。
+    static func appPath(ofBridge executable: String) -> String? {
+        executable.hasSuffix(bundledBridgeSuffix) ? String(executable.dropLast("/Contents/Resources/palmhelm-bridge".count)) : nil
+    }
+
     /// record：数据目录里的记录；snapshot：record.pid 此刻的进程（nil = 已不存在）；executable：当前 App 内置（或设置指定）的 Bridge 路径；
     /// binaryDigest：该文件此刻的内容摘要（nil = 读不到，无法判断版本，不接管）。
     static func decide(record: EngineChildRecord, snapshot: BridgeProcessSnapshot?, dataDir: String, executable: String, binaryDigest: String?) -> TakeoverDecision {
         guard record.background, record.dataDir == canonicalPath(dataDir) else { return .none }
         guard let s = snapshot, s.pid == record.pid, s.startMicros == record.startMicros, canonicalPath(s.executable) == record.executable else { return .none }
-        guard record.executable == canonicalPath(executable), let digest = binaryDigest else { return .none }
+        guard record.executable == canonicalPath(executable) else {
+            // 路径不同：只有确是某份 Palmhelm 内置的 Bridge（身份已逐项核对）才交给用户确认；自定义二进制、他人进程一律不碰。
+            return record.executable.hasSuffix(bundledBridgeSuffix) ? .foreignCopy : .none
+        }
+        guard let digest = binaryDigest else { return .none }
         return record.binaryDigest == digest ? .adopt : .replace
     }
 }
