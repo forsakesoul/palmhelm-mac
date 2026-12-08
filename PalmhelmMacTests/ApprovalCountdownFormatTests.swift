@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import PalmhelmMac
 
@@ -23,5 +24,15 @@ final class ApprovalCountdownFormatTests: XCTestCase {
         XCTAssertEqual(one, "1 条待答，1 小时 0 分后超时")
         let long = NotchRules.accessibilitySummary(base: .waiting, pending: 2, running: 0, remaining: 23 * 3600 + 59 * 60 + 59)
         XCTAssertEqual(long, "2 条待答，23 小时 59 分后超时，最近一条")
+    }
+
+    /// 刘海右翼要放得下“+N”加最长的倒计时（23:59:59），不折行。
+    func testWaitingWingFitsLongCountdownWithExtraCount() {
+        let digits = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        let extra = NSFont.systemFont(ofSize: 10)
+        let countdown = ("23:59:59" as NSString).size(withAttributes: [.font: digits]).width
+        let plus = ("+9" as NSString).size(withAttributes: [.font: extra]).width
+        let room = NotchGeometry.wingRight(.waiting) - NotchGeometry.trailingInset
+        XCTAssertLessThanOrEqual(countdown + 4 + plus, room)
     }
 }

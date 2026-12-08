@@ -59,7 +59,7 @@ enum NotchGeometry {
     /// 左翼宽 = 内边距 + 角色宽 + 2pt 余量；右翼：工作放数量，待答放「+N」与倒计时。内容各自在翼内按这些宽度排，三段之和恰好等于紧凑宽。
     static let wingLeftWidth: CGFloat = leadingInset + characterWidth + 2
     static let wingRightWorking: CGFloat = 38
-    static let wingRightWaiting: CGFloat = 64
+    static let wingRightWaiting: CGFloat = 76
     static let trailingInset: CGFloat = 8
     static func wingLeft(_ base: NotchBase) -> CGFloat { base == .idle ? 0 : wingLeftWidth }
     static func wingRight(_ base: NotchBase) -> CGFloat { base == .idle ? 0 : base == .working ? wingRightWorking : wingRightWaiting }
