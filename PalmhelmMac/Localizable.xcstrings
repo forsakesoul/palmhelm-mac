@@ -550,6 +550,23 @@
         }
       }
     },
+    "%lld 小时 %lld 分%@": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h %lld min%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时 %lld 分%@"
+          }
+        }
+      }
+    },
     "%lld 条待答": {
       "extractionState": "extracted_with_value",
       "localizations": {
@@ -580,6 +597,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 条待答，%lld 分 %lld 秒后超时"
+          }
+        }
+      }
+    },
+    "%lld 条待答，%lld 小时 %lld 分后超时": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting, times out in %lld h %lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条待答，%lld 小时 %lld 分后超时"
           }
         }
       }

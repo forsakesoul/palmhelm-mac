@@ -401,14 +401,22 @@ struct ApprovalCountdown: View {
     var urgent: Color = PalmhelmTheme.bad
     var normal: Color = PalmhelmTheme.notchWarn
     var label: String = String(localized: "后交回终端")
+    /// 倒计时文本：不少于 1 小时为 h:mm:ss，否则保持 m:ss（审批期限可达 24 小时，#270）。
+    static func clock(_ s: Int) -> String {
+        s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+    /// 无障碍朗读：不少于 1 小时只说到分钟。
+    static func spoken(_ s: Int, label: String) -> String {
+        s >= 3600 ? String(localized: "\(s / 3600) 小时 \(s % 3600 / 60) 分\(label)") : String(localized: "\(s / 60) 分 \(s % 60) 秒\(label)")
+    }
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let r = max(0, Int((Double(expiresT) / 1000 - ctx.date.timeIntervalSince1970).rounded(.down)))
             let hot = urgentBelow.map { r < $0 } ?? false
-            Text(String(format: "%d:%02d", r / 60, r % 60))
+            Text(Self.clock(r))
                 .font(font.monospacedDigit())
                 .foregroundStyle(hot ? urgent : normal)
-                .accessibilityLabel("\(r / 60) 分 \(r % 60) 秒\(label)")
+                .accessibilityLabel(Self.spoken(r, label: label))
         }
     }
 }
