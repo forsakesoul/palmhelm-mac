@@ -13103,6 +13103,214 @@
         }
       }
     },
+    "常用目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorite folders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常用目录"
+          }
+        }
+      }
+    },
+    "目录路径不规范，请重新选择": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder path is not valid. Please choose it again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录路径不规范，请重新选择"
+          }
+        }
+      }
+    },
+    "目录不存在": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder does not exist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录不存在"
+          }
+        }
+      }
+    },
+    "选择的不是文件夹": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selection is not a folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择的不是文件夹"
+          }
+        }
+      }
+    },
+    "常用目录最多 20 个，请先删除不用的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can keep at most 20 favorite folders. Remove one you no longer use first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常用目录最多 20 个，请先删除不用的"
+          }
+        }
+      }
+    },
+    "文件权限异常": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File permissions are unsafe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件权限异常"
+          }
+        }
+      }
+    },
+    "Bridge 内部错误，请稍后重试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internal Bridge error. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge 内部错误，请稍后重试"
+          }
+        }
+      }
+    },
+    "在 iPhone 上新建会话时，这些目录会出现在「常用目录」组里。这里只管理列表，移除不会删除文件夹。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you start a session on iPhone, these folders appear in the “Favorite folders” group. This only manages the list; removing a folder does not delete it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 iPhone 上新建会话时，这些目录会出现在「常用目录」组里。这里只管理列表，移除不会删除文件夹。"
+          }
+        }
+      }
+    },
+    "还没有常用目录": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No favorite folders yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有常用目录"
+          }
+        }
+      }
+    },
+    "目录已不存在": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This folder no longer exists"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目录已不存在"
+          }
+        }
+      }
+    },
+    "从常用目录移除": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from favorite folders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从常用目录移除"
+          }
+        }
+      }
+    },
+    "移除 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除 %@"
+          }
+        }
+      }
+    },
+    "添加目录…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Folder…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加目录…"
+          }
+        }
+      }
+    },
     "另一份 Palmhelm 正在运行，请先退出它。位置：%@（%@）": {
       "extractionState": "extracted_with_value",
       "localizations": {
@@ -19805,6 +20013,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑评论"
+          }
+        }
+      }
+    },
+    "这台电脑上的 Bridge 还不支持交回终端，请更新 Mac 上的 Palmhelm": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Bridge on this computer doesn't support Back to terminal yet. Update Palmhelm on your Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑上的 Bridge 还不支持交回终端，请更新 Mac 上的 Palmhelm"
           }
         }
       }

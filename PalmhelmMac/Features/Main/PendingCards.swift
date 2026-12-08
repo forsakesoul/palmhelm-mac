@@ -150,6 +150,8 @@ struct ApprovalCard: View {
                         }
                     }
                     .disabled(busy || !session.canControl || !open)
+                    Button("交回终端") { Task { await session.release(approval) } }.controlSize(.small)
+                        .disabled(busy || !session.canControl || !open)
                 }
             }
         }
