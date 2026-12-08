@@ -1591,7 +1591,8 @@ final class MacSession {
     }
 
     func activityText(_ t: TargetSummary, at now: Date) -> String {
-        ThreadActivity.describe(kind: activityKind(t), since: workingSince[t.id], now: now)
+        if activityKind(t) == .idle, let label = ThreadIdentity.backgroundStatusLabel(t) { return label } // #225：空闲但后台有命令
+        return ThreadActivity.describe(kind: activityKind(t), since: workingSince[t.id], now: now)
     }
 
     /// 拉一次权威 state 并合并，不改连接态（refresh / ready / 切换完成共用）。
@@ -2456,6 +2457,8 @@ final class MacSession {
 
     private func deliver(_ text: String, wire: String, targetId: String?, draft: String, attachmentPaths: [String], attachmentSources: [AttachmentSource] = [], mode: SendMode? = nil, queueTTLSeconds: Int? = nil, autoQueueDeadline: Bool = true, agent: String? = nil, replacing: UUID? = nil) async -> Delivery {
         guard sendOverride != nil || (endpoint != nil && token != nil), canControl else { return Delivery(ok: false, id: nil) }
+        // #225：所有发送入口最终都经这里。空闲但有后台命令的目标，没有确认就零请求（草稿保留）；owner 操作不是发给 agent 的消息，不拦。
+        if !BackgroundConfirm.granted, needsBackgroundConfirm(targetId, wire: wire, direct: agent != nil) { return Delivery(ok: false, id: nil, refusal: LText(Self.backgroundConfirmRefusal)) }
         // 显式期限优先；没有显式期限时，默认 3600 只在条件都满足时补（显式「一直等待」不补）。不满足时保持不带期限的原行为。
         let ttl = queueTTLSeconds ?? (autoQueueDeadline && queueDeadlineDefaultApplies(targetId) ? 3600 : nil)
         if let ttl {
@@ -2539,7 +2542,7 @@ final class MacSession {
             commandNotes[c.key] = LText(String(localized: "附件已不可用，请重新选择后发送"))
             return
         }
-        guard let text = original?.text ?? ((!c.truncated && c.text != "（内容已隐藏）") ? c.text : nil) else {
+        guard let text = expiredResendText(c) else {
             commandNotes[c.key] = LText(String(localized: "原文不完整，请重新输入后发送"))
             return
         }
@@ -2548,8 +2551,11 @@ final class MacSession {
         defer { if gen == sessionGen { commandBusy.remove(c.key) } }
         switch SendTimingRules.resendRoute(c, bindingTargetId: state?.binding?.targetId, target: target) {
         case .bound:
+            // 视图会先弹确认；没经确认到这里（以后新增的入口）也不静默：写一条提示，零请求。
+            if !BackgroundConfirm.granted, needsBackgroundConfirm(targetId, wire: text, direct: false) { commandNotes[c.key] = LText(Self.backgroundConfirmRefusal); return }
             _ = await send(text, mode: .queue, autoQueueDeadline: false)
         case .direct(let agent):
+            if !BackgroundConfirm.granted, needsBackgroundConfirm(targetId, wire: text, direct: true) { commandNotes[c.key] = LText(Self.backgroundConfirmRefusal); return }
             _ = await sendDirect(text, agent: agent, threadId: targetId, autoQueueDeadline: false)
         case .blocked:
             commandNotes[c.key] = LText(String(localized: "原目标或绑定已变化，请先确认会话再发送"))
@@ -2701,6 +2707,38 @@ final class MacSession {
         guard link == .connected else { return LText(String(localized: "未连接 Bridge，暂时不能发送")) }
         if device?.paused == true { return LText(String(localized: "这台设备已暂停接收任务，发送会被拒绝")) }
         return nil
+    }
+
+    /// #225：这条消息发给这个目标前是否要先确认。判断在 Kit 的 SendGuard；owner 操作（面板、重置等）不是发给 agent 的消息，不要求确认。
+    func needsBackgroundConfirm(_ targetId: String?, wire: String, direct: Bool) -> Bool {
+        guard let targetId, direct || OwnerOperation.kind(ofWire: wire) == nil else { return false }
+        return SendGuard.needsBackgroundConfirm(state?.targets.first { $0.id == targetId })
+    }
+    /// 输入区发送前问：与 deliver 同一判断（草稿为空不弹）。普通发送发往当前绑定目标，直达发往该线程。
+    func composerNeedsBackgroundConfirm(threadId: String, agent: String?) -> Bool {
+        let snap = draft(threadId)
+        let body = snap.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !(body.isEmpty && snap.attachments.isEmpty) else { return false }
+        return needsBackgroundConfirm(agent == nil ? state?.binding?.targetId : threadId, wire: body, direct: agent != nil)
+    }
+    /// 重试一条失败的发送前问。
+    func resendNeedsBackgroundConfirm(_ m: Sent) -> Bool {
+        needsBackgroundConfirm(m.targetId, wire: m.text, direct: m.agent != nil)
+    }
+    /// 没有经过确认就到达发送入口时的拒绝原因（零请求；界面正常会先弹确认）。
+    static var backgroundConfirmRefusal: String { String(localized: "这个会话有后台命令在运行，需要先确认，消息没有发出") }
+    /// 重新发送一条过期排队消息前问：路由与 resendExpired 同一来源（resendRoute），原文也与它取同一份。
+    func resendExpiredNeedsBackgroundConfirm(_ c: ApiCommand) -> Bool {
+        guard let c = commands[c.key], let targetId = c.targetId, let target = state?.targets.first(where: { $0.id == targetId }),
+              let text = expiredResendText(c) else { return false }
+        switch SendTimingRules.resendRoute(c, bindingTargetId: state?.binding?.targetId, target: target) {
+        case .bound: return needsBackgroundConfirm(targetId, wire: text, direct: false)
+        case .direct: return needsBackgroundConfirm(targetId, wire: text, direct: true)
+        case .blocked: return false
+        }
+    }
+    private func expiredResendText(_ c: ApiCommand) -> String? {
+        sent.first(where: { $0.eventKey == c.key })?.text ?? ((!c.truncated && c.text != "（内容已隐藏）") ? c.text : nil)
     }
 
     /// 在某个线程里发起的操作（切到这里 / 面板 / 任务 / 重置）：本地回显与按 replyTo 关联的回执都留在发起的线程。被守卫拦下为 nil。
@@ -3339,4 +3377,10 @@ enum ConnectionPhase: Equatable {
         case .engineOff, .engineFailed, .remoteNotPaired, .connected, .offline: false
         }
     }
+}
+
+/// #225：用户已确认「仍然发送」。作用域只限确认动作发起的那一次调用（Task 本地值，随 await 传递，不是共享状态）。
+/// 注意：TaskLocal 的边界是这个 Task 及其里面再创建的所有 `Task {}`；确认后的 Task 里不要再创建会发送的子 Task，否则它们会悄悄继承放行。
+enum BackgroundConfirm {
+    @TaskLocal static var granted = false
 }

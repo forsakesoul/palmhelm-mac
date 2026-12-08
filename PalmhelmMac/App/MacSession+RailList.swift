@@ -30,6 +30,8 @@ struct RailRow: Equatable, Identifiable {
     var canArchive: Bool
     /// 离线但仍留在主列表的原因（Q4）。
     var reason: String? = nil
+    /// 空闲但后台还有命令在跑（#225）时的次级状态；字段缺失（未知或没有）为 nil，不显示任何“无后台命令”。
+    var backgroundLabel: String? = nil
     /// 删除确认的说明随模式变化；放在展示值里，行视图不必读 session 状态（否则每个 targets 帧都会让行重建）。
     var deleteMessage = ""
 }
@@ -163,7 +165,7 @@ extension MacSession {
                 selected: routed && selectedTarget == id, current: currentTarget == id, pending: count,
                 activity: ThreadActivity.activity(online: link == .connected ? facts.targets[id]?.online : nil, status: ThreadIdentity.status(t), pending: count),
                 workingSince: workingSince[id], pinned: marks.marks(markKey(id)).pinned,
-                canArchive: canArchiveForDisplay(id, facts: facts), reason: placed.reasons[id], deleteMessage: deleteConfirmMessage)
+                canArchive: canArchiveForDisplay(id, facts: facts), reason: placed.reasons[id], backgroundLabel: ThreadIdentity.backgroundStatusLabel(t), deleteMessage: deleteConfirmMessage)
         }
         for input in placed.main + placed.closed where input.target == nil {
             snap.historical[input.key] = HistoricalRailRow(id: input.key, title: input.title, canArchive: canArchiveForDisplay(input.key, facts: facts), reason: placed.reasons[input.key], deleteMessage: deleteConfirmMessage)

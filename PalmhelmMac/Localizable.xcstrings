@@ -13087,6 +13087,22 @@
         }
       }
     },
+    "这个会话有后台命令在运行，需要先确认，消息没有发出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session has background commands running and needs confirmation first; the message was not sent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个会话有后台命令在运行，需要先确认，消息没有发出"
+          }
+        }
+      }
+    },
     "另一份 Palmhelm 正在运行，请先退出它。位置：%@（%@）": {
       "extractionState": "extracted_with_value",
       "localizations": {
