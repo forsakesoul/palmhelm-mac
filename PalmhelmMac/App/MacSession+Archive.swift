@@ -12,6 +12,23 @@ struct ArchivedThread: Identifiable, Equatable {
     let reason: ArchiveReason
 }
 
+/// 远程整理接口（Kit 的 BridgeClient 实现；测试注入假传输）。
+protocol ArchiveRemoteAPI: Sendable {
+    func archive(ifNoneMatch: String?) async throws -> ArchiveFetch
+    func archiveAct(targetId: String, action: ArchiveAction, baseRev: Int) async throws -> ArchiveActionOutcome
+    func archiveImport(_ records: [ArchiveImportRecord]) async throws -> ArchiveImportResult
+}
+extension BridgeClient: ArchiveRemoteAPI {}
+
+/// 目标栏的一次位置裁决：主列表、最近关闭、已归档。远程与本机模式只在记录来源上不同，位置都由 Kit 的 `ArchivePlacement.place` 决定。
+struct RailPlacement {
+    var main: [LensInput] = []
+    var closed: [LensInput] = []
+    /// 主列表里「离线但仍留着」的原因（Q4），按目标编号。
+    var reasons: [String: String] = [:]
+    var archived: [ArchivedThread] = []
+}
+
 extension MacSession {
     var archiveBridgeId: String? { state?.bridge?.id }
 
@@ -60,40 +77,55 @@ extension MacSession {
         archiveBridgeId != nil && ArchiveRules.archiveManually(ArchiveRecord(), archiveEvidence(targetId)) != nil
     }
 
-    /// 目标栏是否隐藏该目标（归档或删除墓碑）。
-    func isHiddenFromMain(_ targetId: String) -> Bool {
-        _ = archiveVersion
-        return ArchiveRules.isHiddenFromMain(archive.record(archiveKey(targetId)))
-    }
-
-    /// 整理目录里仍有效、但已不在登记表中的历史目标（R5 发现的旧目标也在此）：补进目标栏，只展示已投影的标题与最近活动。
-    func historicalInputs(excluding known: Set<String>) -> [LensInput] {
-        _ = archiveVersion
-        guard archiveBridgeId != nil else { return [] }
-        return archive.all.compactMap { key, rec -> LensInput? in
-            guard key.hasPrefix(archivePrefix), !rec.deleted, rec.archived == nil else { return nil }
-            let id = String(key.dropFirst(archivePrefix.count))
-            guard !known.contains(id) else { return nil }
-            return LensInput(key: id, target: nil, title: rec.title ?? id, lastActivity: rec.lastActivity ?? 0)
+    /// 位置裁决。本机保护（正在查看 / 当前路由）只影响展示：它让「最近关闭 / 已归档」留在当前视图，直到用户离开（N2，I4）。
+    static func archivePlacement(record: ArchiveRecord?, online: Bool?, protected: Bool, work: ArchiveWorkFacts) -> ArchivePlacement {
+        let p = ArchivePlacement.place(
+            record: record, online: online,
+            bridgePending: ArchiveBridgePending(approvals: work.pendingApprovals, otherWork: work.commandStates.contains(where: ArchiveWorkFacts.unfinished)),
+            localProtection: ArchiveLocalProtection(unconfirmedSend: work.unconfirmedSends > 0, draft: work.hasDraft))
+        switch p {
+        case .recentlyClosed, .archived: return protected ? .main(nil) : p
+        default: return p
         }
     }
 
-    /// 已归档的线程，按最近活动排序。
-    var archivedThreads: [ArchivedThread] {
-        _ = archiveVersion
-        guard archiveBridgeId != nil else { return [] }
-        return archive.all.compactMap { key, rec -> ArchivedThread? in
-            guard key.hasPrefix(archivePrefix), let reason = rec.archived, !rec.deleted else { return nil }
-            let id = String(key.dropFirst(archivePrefix.count))
-            return ArchivedThread(id: id, title: rec.title ?? id, lastActivity: rec.lastActivity ?? 0, reason: reason)
+    /// 一次投影：已登记目标 + 整理记录里已不在登记表的历史目标，各自按 `ArchivePlacement` 落到主列表 / 最近关闭 / 已归档。
+    func placeRail(facts f: RailFacts) -> RailPlacement {
+        var out = RailPlacement()
+        let targets = state?.targets ?? []
+        var records: [String: ArchiveRecord] = [:]
+        if remoteArchiveReady {
+            for (id, r) in archiveRemote.records { records[id] = r.placementRecord }
+        } else if archiveBridgeId != nil {
+            for (key, r) in archive.all where key.hasPrefix(archivePrefix) { records[String(key.dropFirst(archivePrefix.count))] = r }
         }
-        .sorted { $0.lastActivity > $1.lastActivity }
+        func put(_ id: String, _ target: TargetSummary?, title: String, last: Int) {
+            let ev = archiveEvidence(id, facts: f)
+            switch Self.archivePlacement(record: records[id], online: ev.online, protected: ev.protected, work: archiveWork(id, facts: f)) {
+            case .main(let reason):
+                if let reason { out.reasons[id] = reason.text }
+                if let t = target {
+                    let m = marks.marks(markKey(id))
+                    out.main.append(LensInput(key: id, target: t, title: title, lastActivity: last, pendingApprovals: f.pendingCount[id] ?? 0, unread: m.isUnread(lastActivity: last), pinned: m.pinned))
+                } else {
+                    out.main.append(LensInput(key: id, target: nil, title: title, lastActivity: last))
+                }
+            case .recentlyClosed: out.closed.append(LensInput(key: id, target: target, title: title, lastActivity: last))
+            case .archived: out.archived.append(ArchivedThread(id: id, title: title, lastActivity: last, reason: records[id]?.archived ?? .manual))
+            case .hidden: break
+            }
+        }
+        var known = Set<String>()
+        for t in targets where known.insert(t.id).inserted { put(t.id, t, title: ThreadIdentity.title(t), last: f.lastSeq[t.id] ?? 0) }
+        for id in records.keys.sorted() where !known.contains(id) { put(id, nil, title: records[id]?.title ?? id, last: records[id]?.lastActivity ?? 0) }
+        out.archived.sort { $0.lastActivity != $1.lastActivity ? $0.lastActivity > $1.lastActivity : $0.id < $1.id }
+        return out
     }
 
     /// 用一次观察推进整理记录。调用方只在最终合并之后调用（pullState 尾部、目标帧）。
     /// R5：除登记表外，还从已授权的历史投影（目标与标题）与指令投影（目标编号）发现旧目标；标题只取历史投影的 projectName。
     func observeArchive(_ observation: BridgeObservation?) {
-        guard archiveBridgeId != nil else { return }
+        guard archiveBridgeId != nil, !remoteArchiveMode else { return } // 远程模式下缺席计时只由 Bridge 写（I1）
         let facts = railFacts(pending: pendingApprovals)
         var ids = Set((state?.targets ?? []).map(\.id))
         ids.formUnion(history.compactMap { $0.target?.id })
@@ -120,7 +152,7 @@ extension MacSession {
 
     /// 新的工作证据（单条指令或待答）立即恢复可见：只走正证据路径，观察为 nil 时不推进缺席计时。
     func restoreArchivedForWork(_ targetId: String?) {
-        guard let targetId, archiveBridgeId != nil else { return }
+        guard let targetId, archiveBridgeId != nil, !remoteArchiveMode else { return }
         let ev = archiveEvidence(targetId)
         guard ev.pendingWork || ev.online == true else { return }
         archive.observe(archiveKey(targetId), nil, ev)
@@ -153,11 +185,17 @@ extension MacSession {
         let ev = archiveEvidence(targetId)
         let key = archiveKey(targetId)
         guard archive.transform(key, { ArchiveRules.delete($0, ev) }) else { return false }
+        clearLocalCopy(targetId)
+        archiveVersion += 1
+        return true
+    }
+
+    /// 本机用户亲手删除成功之后清本机缓存（只清展示与缓存，不删 Bridge 账本）。远程到达的删除不走这里（I8）。
+    private func clearLocalCopy(_ targetId: String) {
+        let key = archiveKey(targetId)
         history.removeAll { $0.target?.id == targetId }
         archivedPaging[key] = nil
         archiveDeleteEpoch[key, default: 0] += 1
-        archiveVersion += 1
-        return true
     }
 
     /// 归档线程的历史分页（只读，R1/R2）：首载不带游标；续页只在首载完成且仍有更多时带不透明游标。
@@ -322,5 +360,139 @@ extension MacSession {
     func archivedPage(_ targetId: String) -> TargetHistoryPaging {
         _ = archiveVersion
         return archivedPaging[archiveKey(targetId)] ?? TargetHistoryPaging()
+    }
+}
+
+// MARK: - 远程整理（#150）
+
+extension MacSession {
+    private static let archiveImportedKey = "palmhelm.archiveImported.v1"
+
+    /// 导入已完成，或只读设备跳过了导入（本次连接内）：都可以进入远程显示。
+    private func archiveImportSettled(_ bridge: String) -> Bool { archiveImportSkipped == bridge || archiveImported(bridge) }
+
+    private func archiveImported(_ bridge: String) -> Bool {
+        (archiveDefaults.dictionary(forKey: Self.archiveImportedKey) as? [String: Bool])?[bridge] == true
+    }
+
+    private func markArchiveImported(_ bridge: String) {
+        var d = (archiveDefaults.dictionary(forKey: Self.archiveImportedKey) as? [String: Bool]) ?? [:]
+        d[bridge] = true
+        archiveDefaults.set(d, forKey: Self.archiveImportedKey)
+    }
+
+    /// 远程模式：Bridge 带 archiveRev（能力位）且这台 Mac 的旧记录已导入过。导入之前或 Bridge 回退到旧版时保持本机模式。
+    var remoteArchiveMode: Bool {
+        guard state?.archiveRev != nil, let bridge = archiveBridgeId else { return false }
+        return archiveImportSettled(bridge)
+    }
+
+    /// 删除确认的说明：远程模式下删除同步到所有设备，本机模式只影响这台 Mac。
+    var deleteConfirmMessage: String {
+        remoteArchiveMode ? String(localized: "从所有设备的列表中移除，聊天记录不受影响") : String(localized: "仅从这台 Mac 的列表移除并清理本地缓存，Bridge 上的历史记录不受影响。")
+    }
+
+    /// 远程记录已拉到：展示位置才改读 Bridge 的记录。
+    var remoteArchiveReady: Bool {
+        remoteArchiveMode && archiveRemote.rev != nil && archiveRemoteBridge == archiveBridgeId
+    }
+
+    func archiveRemoteClient() -> (any ArchiveRemoteAPI)? {
+        if let f = archiveRemoteClientOverride { return f() }
+        return issueTaskClient()
+    }
+
+    /// 断开 / 换连接：远程状态属于当前连接，在途拉取由代次核对丢弃。
+    func resetArchiveRemote() {
+        archiveRemote = ArchiveRemoteState()
+        archiveRemoteBridge = nil
+        archiveImportSkipped = nil
+        archiveETag = nil
+        archiveWantedRev = 0
+        archiveFetching = false
+        archiveVersion += 1
+    }
+
+    /// 导入（每台设备、每个 Bridge 一次）并拉取整理状态。`eventRev` 是已知的最新版本（state.archiveRev 或 archive_changed）；
+    /// 拉取期间到达的更大版本记在 archiveWantedRev，拉完仍落后就再拉（N1）。
+    func syncArchiveRemote(eventRev: Int?) {
+        guard let eventRev, let bridge = archiveBridgeId else { return }
+        if let known = archiveRemoteBridge, known != bridge { resetArchiveRemote() }
+        archiveWantedRev = max(archiveWantedRev, eventRev)
+        guard !archiveFetching else { return }
+        if archiveRemoteBridge == bridge, !archiveRemote.needsRefresh(eventRev: archiveWantedRev), archiveImportSettled(bridge) { return } // 已是最新：重复帧与旧事件不再拉
+        archiveFetching = true
+        let gen = archiveSessionGen
+        Task { [weak self] in await self?.runArchiveSync(bridge: bridge, gen: gen) }
+    }
+
+    private func runArchiveSync(bridge: String, gen: Int) async {
+        guard let client = archiveRemoteClient() else { if gen == archiveSessionGen { archiveFetching = false }; return }
+        if !archiveImportSettled(bridge) {
+            let records = ArchiveImportRecord.records(fromLocal: archive.all, bridgeId: bridge)
+            var forbidden = false
+            do { if !records.isEmpty { _ = try await client.archiveImport(records) } } catch {
+                if case BridgeError.http(let status) = error, status == 403 { forbidden = true } else {
+                    if gen == archiveSessionGen { archiveFetching = false } // 失败：留在本机模式，下次连接再试
+                    return
+                }
+            }
+            guard gen == archiveSessionGen, archiveBridgeId == bridge else { return }
+            // 只读设备（403）：不打标记（以后升级到控制权限还能补导入），本次连接内只读地显示远程状态。
+            if forbidden { archiveImportSkipped = bridge } else { markArchiveImported(bridge) }
+            archiveVersion += 1
+        }
+        for _ in 0..<8 { // 有界：服务端迟迟不推进时不空转
+            let fetch: ArchiveFetch
+            do { fetch = try await client.archive(ifNoneMatch: archiveETag) } catch { break }
+            guard gen == archiveSessionGen, archiveBridgeId == bridge else { return }
+            guard case .snapshot(let snapshot, let etag) = fetch else { break }
+            archiveRemoteBridge = bridge
+            archiveETag = etag
+            guard archiveRemote.accept(snapshot) else { break } // 只在版本变化时写可观察状态
+            archiveVersion += 1
+            guard archiveRemote.needsRefresh(eventRev: archiveWantedRev) else { break }
+        }
+        if gen == archiveSessionGen { archiveFetching = false }
+    }
+
+    /// 界面的归档 / 恢复 / 删除入口：远程模式走 Bridge，否则走本机记录。
+    func performArchiveAction(_ action: ArchiveAction, _ targetId: String) {
+        guard remoteArchiveMode else {
+            switch action {
+            case .archive: archiveThread(targetId)
+            case .restore: restoreThread(targetId)
+            case .delete: deleteThread(targetId)
+            }
+            return
+        }
+        Task { await remoteArchiveAct(action, targetId) }
+    }
+
+    /// 远程动作：带这条记录自己的 baseRev。只有 Bridge 回 200 才清本机缓存（I8）；失败说明原因并按当前记录刷新位置。
+    @discardableResult
+    func remoteArchiveAct(_ action: ArchiveAction, _ targetId: String) async -> ArchiveActionOutcome? {
+        guard let bridge = archiveBridgeId, let client = archiveRemoteClient() else { return nil }
+        if action != .restore, !canArchiveOrDelete(targetId) { return nil }
+        let gen = archiveSessionGen
+        let outcome: ArchiveActionOutcome
+        do { outcome = try await client.archiveAct(targetId: targetId, action: action, baseRev: archiveRemote.baseRev(targetId)) } catch {
+            if gen == archiveSessionGen { navNotice = LText(String(localized: "整理没有保存，请稍后再试")) }
+            return nil
+        }
+        guard gen == archiveSessionGen, archiveBridgeId == bridge else { return nil }
+        if let r = outcome.currentRecord, archiveRemote.accept(r) { archiveVersion += 1 }
+        if case .ok = outcome {
+            if action == .delete {
+                clearLocalCopy(targetId)
+                // 本机记录也落成墓碑：断线或 Bridge 回退到本机模式后，已删除的会话不会重新出现。
+                archive.transform(archiveKey(targetId)) { var r = $0; r.deleted = true; r.archived = nil; return r }
+                archiveVersion += 1
+            }
+        } else {
+            navNotice = outcome.failureText.map { LText($0) }
+            if let r = outcome.currentRecord { syncArchiveRemote(eventRev: r.rev) } // 别的设备刚改过：补拉全量
+        }
+        return outcome
     }
 }

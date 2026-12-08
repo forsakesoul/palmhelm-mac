@@ -44,6 +44,7 @@ final class MacArchiveShotTests: XCTestCase {
         s.archive.touch("b1|alpha", title: "设计", lastActivity: t0)
         s.archive.touch("b1|beta", title: "执行", lastActivity: t0 - day)
         s.archiveThread("beta")
+        s.trackRail()
         var page = TargetHistoryPaging()
         page.beginLoad()
         page.apply(TargetHistoryPage(items: [

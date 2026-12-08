@@ -290,6 +290,9 @@ struct SpacesContent: View {
         let visible = sections.compactMap { SpaceOrderSession.groupId(sectionId: $0.id) }
         return Group {
             ForEach(Array(sections.enumerated()), id: \.element.id) { i, sec in
+                if sec.collapsedByDefault {
+                    ClosedSectionView(section: sec, snap: snap).padding(.top, i > 0 ? 10 : 2)
+                } else {
                 HStack(spacing: 6) {
                     Text(sec.title).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1).truncationMode(.middle)
                     UrgencyPill(sec.urgency, accent: PalmhelmTheme.accent)
@@ -323,6 +326,7 @@ struct SpacesContent: View {
                     if let r = snap.rows[id] { TargetRowView(row: r).equatable() } else if let h = snap.historical[id] { HistoricalRowView(row: h).equatable() }
                 }
                 if let f = sec.footer { Text(f).font(.system(size: 10)).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 14) }
+                }
             }
             if session.state != nil, sections.isEmpty { Text("这台 Mac 上没有 Herdr 目标").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 14) }
             if snap.archivedCount > 0 {
@@ -334,6 +338,50 @@ struct SpacesContent: View {
         .animation(reduceMotion ? nil : .default, value: session.spaceVersion)
         .onAppear { session.setSpaceListVisible(true) } // 目标栏可见：冻结排序（#98）
         .onDisappear { session.setSpaceListVisible(false) } // 离开再回来才静默应用
+    }
+}
+
+/// 「最近关闭（N）」：默认收起；同一编组的成员合成一行「task_xxxx · N 个窗格」，点开展开成员。展开状态只是视图本地的。
+struct ClosedSectionView: View {
+    let section: LensSection
+    let snap: RailSnapshot
+    @State private var expanded = false
+    @State private var openTeams: Set<String> = []
+
+    @ViewBuilder private func row(_ id: String) -> some View {
+        if let r = snap.rows[id] { TargetRowView(row: r).equatable() } else if let h = snap.historical[id] { HistoricalRowView(row: h).equatable() }
+    }
+
+    var body: some View {
+        Button { expanded.toggle() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption2).frame(width: 10)
+                Text(section.title).font(.caption.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 14).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(expanded ? Text("已展开") : Text("已收起"))
+        if expanded {
+            ForEach(section.rows) { r in
+                if r.isTeam {
+                    Button { if !openTeams.insert(r.id).inserted { openTeams.remove(r.id) } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: openTeams.contains(r.id) ? "chevron.down" : "chevron.right").font(.caption2).frame(width: 10)
+                            Text(r.title).font(.callout).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 4).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(openTeams.contains(r.id) ? Text("已展开") : Text("已收起"))
+                    if openTeams.contains(r.id) { ForEach(r.keys, id: \.self) { row($0) } }
+                } else {
+                    ForEach(r.keys, id: \.self) { row($0) }
+                }
+            }
+        }
     }
 }
 
@@ -352,7 +400,7 @@ struct TargetRowView: View, Equatable {
         let _ = { RailProbe.rowBodies += 1 }()
         let r = row
         let kind = r.activity // 运行中标识只经 session 推导，与对话 chip、底部提示同一口径
-        let thirdAt = { (now: Date) in subtitleOverride ?? [ThreadActivity.describe(kind: kind, since: r.workingSince, now: now), r.place.isEmpty ? nil : r.place, r.branch].compactMap { $0 }.joined(separator: " · ") }
+        let thirdAt = { (now: Date) in subtitleOverride ?? r.reason ?? [ThreadActivity.describe(kind: kind, since: r.workingSince, now: now), r.place.isEmpty ? nil : r.place, r.branch].compactMap { $0 }.joined(separator: " · ") }
         Button { session.selectTarget(r.id) } label: {
             HStack(alignment: .top, spacing: 8) {
                 Text(r.badgeText).font(.system(size: 10, weight: .bold)).foregroundStyle(.white) // 角色色固定，字固定白
@@ -384,15 +432,15 @@ struct TargetRowView: View, Equatable {
             Button(r.pinned ? String(localized: "取消钉住") : String(localized: "钉住（收件箱置顶）")) { session.setPinned(r.id, !r.pinned) }
             Button("标为未读") { session.markUnread(r.id) }
             if r.canArchive {
-                Button("归档", systemImage: "archivebox") { session.archiveThread(r.id) }
+                Button("归档", systemImage: "archivebox") { session.performArchiveAction(.archive, r.id) }
                 Button("删除…", systemImage: "trash", role: .destructive) { confirmDelete = true }
             }
         }
         .confirmationDialog("删除这个历史会话？", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("删除", role: .destructive) { session.deleteThread(r.id) }
+            Button("删除", role: .destructive) { session.performArchiveAction(.delete, r.id) }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("仅从这台 Mac 的列表移除并清理本地缓存，Bridge 上的历史记录不受影响。")
+            Text(r.deleteMessage)
         }
         .accessibilityLabel([r.title, r.identityLine, r.modelAccessibility, thirdAt(Date()), r.pending > 0 ? String(localized: "\(r.pending) 条待答") : nil, r.selected ? String(localized: "正在浏览") : nil, r.current ? String(localized: "消息发往这里") : nil].compactMap { $0 }.joined(separator: DisplayList.separator))
     }

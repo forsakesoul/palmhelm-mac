@@ -28,6 +28,10 @@ struct RailRow: Equatable, Identifiable {
     var workingSince: Date?
     var pinned: Bool
     var canArchive: Bool
+    /// 离线但仍留在主列表的原因（Q4）。
+    var reason: String? = nil
+    /// 删除确认的说明随模式变化；放在展示值里，行视图不必读 session 状态（否则每个 targets 帧都会让行重建）。
+    var deleteMessage = ""
 }
 
 /// 已不在登记表中的历史目标：只能展示标题。
@@ -35,6 +39,9 @@ struct HistoricalRailRow: Equatable, Identifiable {
     var id: String
     var title: String
     var canArchive: Bool
+    var reason: String? = nil
+    /// 删除确认的说明随模式变化；放在展示值里，行视图不必读 session 状态（否则每个 targets 帧都会让行重建）。
+    var deleteMessage = ""
 }
 
 struct RailSnapshot: Equatable {
@@ -44,7 +51,8 @@ struct RailSnapshot: Equatable {
     var rows: [String: RailRow] = [:]
     var historical: [String: HistoricalRailRow] = [:]
     var inbox = InboxModel(requests: [], blockedWithoutCard: [], working: [])
-    var archivedCount = 0
+    var archived: [ArchivedThread] = []
+    var archivedCount: Int { archived.count }
 }
 
 /// 测试钩子：不可观察，只计数，不参与任何失效。
@@ -109,29 +117,21 @@ extension MacSession {
             if let t = f.targets[id] { return t.online }
             return s.observation?.complete == true ? false : nil
         }()
-        let work = ArchiveWorkFacts(
+        let protected = selectedTarget == id || selectedThread == id || state?.binding?.targetId == id
+        return ArchiveEvidence(online: online, facts: archiveWork(id, facts: f), protected: protected)
+    }
+
+    func archiveWork(_ id: String, facts f: RailFacts) -> ArchiveWorkFacts {
+        ArchiveWorkFacts(
             commandStates: f.commandStates[id] ?? [],
             pendingApprovals: f.targets[id] == nil ? 0 : (f.pendingCount[id] ?? 0),
             unconfirmedSends: f.unconfirmed[id] ?? 0,
             pendingSync: 0,
             hasDraft: !draft(id).isEmpty)
-        let protected = selectedTarget == id || selectedThread == id || state?.binding?.targetId == id
-        return ArchiveEvidence(online: online, facts: work, protected: protected)
     }
 
     func canArchiveForDisplay(_ id: String, facts: RailFacts) -> Bool {
         archiveBridgeId != nil && ArchiveRules.archiveManually(ArchiveRecord(), archiveEvidence(id, facts: facts)) != nil
-    }
-
-    /// 目标栏输入：已登记目标（未归档/删除）+ 整理目录里已不在登记表的历史目标。
-    func makeRailInputs(facts f: RailFacts) -> [LensInput] {
-        let targets = state?.targets ?? []
-        let listed = targets.filter { !isHiddenFromMain($0.id) }.map { t in
-            let m = marks.marks(markKey(t.id)), last = f.lastSeq[t.id] ?? 0
-            return LensInput(key: t.id, target: t, title: ThreadIdentity.title(t), lastActivity: last,
-                             pendingApprovals: f.pendingCount[t.id] ?? 0, unread: m.isUnread(lastActivity: last), pinned: m.pinned)
-        }
-        return listed + historicalInputs(excluding: Set(targets.map(\.id)))
     }
 
     /// 一次构建：读到的所有可观察输入都由 trackRail 的 tracking 收集，不手抄签名。
@@ -141,9 +141,9 @@ extension MacSession {
         _ = archiveVersion
         let pending = pendingApprovals
         let facts = railFacts(pending: pending)
-        let inputs = makeRailInputs(facts: facts)
+        let placed = placeRail(facts: facts)
         var snap = RailSnapshot(scope: railScope)
-        snap.sections = lens == .spaces ? spaceSections(items: inputs) : LensGrouping.sections(lens, inputs, spaces: state?.spaces)
+        snap.sections = lens == .spaces ? spaceSections(items: placed.main, closed: placed.closed) : LensGrouping.sections(lens, placed.main, spaces: state?.spaces, closed: placed.closed)
         // held（送达待确认等）只并入收件箱列表；上面的计数仍只数 pending
         snap.inbox = InboxModel.build(approvals: withHeld(pending), targets: state?.targets ?? [], pinned: { [self] in marks.marks(markKey($0)).pinned }, lastActivity: { facts.lastSeq[$0] ?? 0 })
         let currentTarget = state?.binding?.targetId
@@ -163,12 +163,12 @@ extension MacSession {
                 selected: routed && selectedTarget == id, current: currentTarget == id, pending: count,
                 activity: ThreadActivity.activity(online: link == .connected ? facts.targets[id]?.online : nil, status: ThreadIdentity.status(t), pending: count),
                 workingSince: workingSince[id], pinned: marks.marks(markKey(id)).pinned,
-                canArchive: canArchiveForDisplay(id, facts: facts))
+                canArchive: canArchiveForDisplay(id, facts: facts), reason: placed.reasons[id], deleteMessage: deleteConfirmMessage)
         }
-        for input in inputs where input.target == nil {
-            snap.historical[input.key] = HistoricalRailRow(id: input.key, title: input.title, canArchive: canArchiveForDisplay(input.key, facts: facts))
+        for input in placed.main + placed.closed where input.target == nil {
+            snap.historical[input.key] = HistoricalRailRow(id: input.key, title: input.title, canArchive: canArchiveForDisplay(input.key, facts: facts), reason: placed.reasons[input.key], deleteMessage: deleteConfirmMessage)
         }
-        snap.archivedCount = archivedThreads.count
+        snap.archived = placed.archived
         return snap
     }
 
