@@ -171,7 +171,7 @@ struct NotchIslandView: View {
         case .waiting:
             HStack(spacing: 4) {
                 if waiting.count > 1 { Text("+\(waiting.count - 1)").font(.caption2).foregroundStyle(Color(white: 0.6)) }
-                if let a = waiting.first { ApprovalCountdown(expiresT: a.expiresT, font: .system(.caption, design: .monospaced), normal: PalmhelmTheme.notchWarn) }
+                if let a = waiting.first { ApprovalCountdown(expiresT: a.expiresT, font: .system(.caption, design: .monospaced), normal: PalmhelmTheme.notchWarn).lineLimit(1).minimumScaleFactor(0.85) }
             }
         }
     }

@@ -35,4 +35,15 @@ final class ApprovalCountdownFormatTests: XCTestCase {
         let room = NotchGeometry.wingRight(.waiting) - NotchGeometry.trailingInset
         XCTAssertLessThanOrEqual(countdown + 4 + plus, room)
     }
+
+    /// “+49”加 23:59:59 在 0.85 缩放下也要放得下，刘海那一行才不会折成两行（视图上 lineLimit(1) + minimumScaleFactor(0.85)）。
+    func testWaitingWingFitsTwoDigitExtraCountAtMinimumScale() {
+        let digits = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        let extra = NSFont.systemFont(ofSize: 10)
+        let countdown = ("23:59:59" as NSString).size(withAttributes: [.font: digits]).width
+        let plus = ("+49" as NSString).size(withAttributes: [.font: extra]).width
+        let room = NotchGeometry.wingRight(.waiting) - NotchGeometry.trailingInset
+        XCTAssertLessThanOrEqual(countdown * 0.85 + 4 + plus, room)
+        XCTAssertEqual(NotchGeometry.wingRight(.waiting), 76, "右翼宽度保持 76")
+    }
 }
