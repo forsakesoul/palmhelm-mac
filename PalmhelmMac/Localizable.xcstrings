@@ -6883,23 +6883,6 @@
         }
       }
     },
-    "已在别处处理、过期或撤回": {
-      "extractionState": "extracted_with_value",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Handled, expired, or withdrawn elsewhere"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已在别处处理、过期或撤回"
-          }
-        }
-      }
-    },
     "已复制": {
       "extractionState": "extracted_with_value",
       "localizations": {
