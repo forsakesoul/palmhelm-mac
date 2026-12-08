@@ -2148,13 +2148,12 @@ private struct IssueSourceSegment: View {
 
     var body: some View {
         if PalmhelmThemeStore.shared.tokens.components != nil {
-            // 纸感：与其他分段同一控件；GitHub 不可用时整段禁用（PalmhelmSegmented 不支持单段禁用）
-            // 不整段禁用：不可用时仍可读、仍可切到手工需求；只拦截切到 GitHub 的写入（O1-077 M3）。
+            // 纸感：与其他分段同一控件；GitHub 不可用时只禁用该段，手工需求始终可选。
             PalmhelmSegmented(options: [(IssueTaskDraft.Source.github, "GitHub Issue"), (.manual, String(localized: "手工需求"))],
                               selection: SwiftUI.Binding(get: { source.wrappedValue }, set: { v in
                                   source.wrappedValue = IssueSourceSelectionRule.accepted(requested: v, current: source.wrappedValue, githubEnabled: githubEnabled)
-                              }), segmentWidth: nil)
-                .accessibilityHint(githubEnabled ? Text("") : Text(String(localized: "GitHub 来源不可用，请到 Mac 终端检查 gh 登录状态；手工需求仍可用")))
+                              }), segmentWidth: nil, disabledValues: githubEnabled ? [] : [.github])
+                .help(githubEnabled ? "" : String(localized: "GitHub 来源不可用，请到 Mac 终端检查 gh 登录状态；手工需求仍可用"))
         } else {
             legacyBody
         }

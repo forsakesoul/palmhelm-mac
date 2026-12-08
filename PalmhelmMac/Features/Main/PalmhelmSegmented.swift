@@ -8,6 +8,7 @@ struct PalmhelmSegmented<Value: Hashable>: View {
     @Binding var selection: Value
     var segmentWidth: CGFloat?        // nil = 撑满父视图、等分
     var height: CGFloat = 28
+    var disabledValues: Set<Value> = []  // 单段禁用：变淡、不可点、方向键不落到禁用段、读屏读「不可用」
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
     @FocusState private var focused: Bool
@@ -26,6 +27,7 @@ struct PalmhelmSegmented<Value: Hashable>: View {
                     .animation(SegmentedRules.animates(reduceMotion: reduceMotion) ? .easeOut(duration: 0.14) : nil, value: selection)
                 HStack(spacing: 0) {
                     ForEach(Array(options.enumerated()), id: \.offset) { _, o in
+                        let off = disabledValues.contains(o.value)
                         Button { selection = o.value } label: {
                             Text(o.label).font(.callout.weight(.medium)) // 字重固定：选中不换粗，文字几何不变
                                 .lineLimit(1).minimumScaleFactor(0.85)
@@ -34,7 +36,8 @@ struct PalmhelmSegmented<Value: Hashable>: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(o.label)
+                        .disabled(off)
+                        .accessibilityLabel(off ? String(localized: "\(o.label)，不可用") : o.label)
                         .accessibilityAddTraits(o.value == selection ? [.isButton, .isSelected] : .isButton)
                     }
                 }
@@ -55,7 +58,9 @@ struct PalmhelmSegmented<Value: Hashable>: View {
         .onMoveCommand { dir in // 键盘：聚焦后左右方向键换段
             let delta = dir == .left ? -1 : dir == .right ? 1 : 0
             guard delta != 0 else { return }
-            selection = options[SegmentedRules.moved(from: index, count: options.count, by: delta)].value
+            let target = options[SegmentedRules.moved(from: index, count: options.count, by: delta)].value
+            guard !disabledValues.contains(target) else { return }
+            selection = target
         }
         .accessibilityElement(children: .contain)
     }
