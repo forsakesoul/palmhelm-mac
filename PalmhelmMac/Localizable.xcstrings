@@ -13311,6 +13311,91 @@
         }
       }
     },
+    "另一份 Palmhelm 正在运行，请先退出它。位置：%@（%@）": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another Palmhelm is running. Quit it first. Location: %@ (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一份 Palmhelm 正在运行，请先退出它。位置：%@（%@）"
+          }
+        }
+      }
+    },
+    "另一份 Palmhelm 启动的 Bridge 正在后台运行。位置：%@（%@）": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Bridge started by another Palmhelm is running in the background. Location: %@ (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一份 Palmhelm 启动的 Bridge 正在后台运行。位置：%@（%@）"
+          }
+        }
+      }
+    },
+    "停止它并从这份 App 启动": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop it and start from this app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止它并从这份 App 启动"
+          }
+        }
+      }
+    },
+    "重新检查": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check Again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新检查"
+          }
+        }
+      }
+    },
+    "如果有另一份 Palmhelm（其他位置的副本）打开，会提示你替换。": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If another copy of Palmhelm (in a different location) is open, you'll be asked whether to replace it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果有另一份 Palmhelm（其他位置的副本）打开，会提示你替换。"
+          }
+        }
+      }
+    },
     "直接发给 %@…": {
       "extractionState": "extracted_with_value",
       "localizations": {
