@@ -294,6 +294,31 @@ final class ApprovalSubmissionMacTests: XCTestCase {
         XCTAssertEqual(s.submissionRecord("a1")?.phase, .unconfirmed)
     }
 
+    // MARK: #270 M1 普通审批交回终端
+
+    func testReleaseOnAnOrdinaryApprovalPostsReleaseAndEntersDeliveryPending() async {
+        let (s, script) = fixture()
+        let a = s.approvals["a1"]!
+        XCTAssertEqual(a.pendingKind, .approval)
+        _ = await s.release(a) // 默认脚本：传输中断
+        XCTAssertEqual(script.ops, ["release"])
+        XCTAssertEqual(phase(s), .unconfirmed)
+        XCTAssertTrue(s.submissionRecord("a1")!.display.text.hasPrefix("送达待确认"))
+    }
+
+    func testOldBridgeRejectingReleaseWithA400ShowsTheUpgradeTextAndKeepsTheCard() async {
+        let (s, script) = fixture()
+        script.onPost { throw BridgeError.http(status: 400) }
+        let a = s.approvals["a1"]!
+        let acknowledged = await s.release(a)
+        XCTAssertFalse(acknowledged)
+        XCTAssertEqual(s.decideError["a1"]?.text, "这台电脑上的 Bridge 还不支持交回终端，请更新 Mac 上的 Palmhelm")
+        XCTAssertNil(s.submissionRecord("a1"), "400 是确定性失败：不进送达待确认")
+        XCTAssertEqual(s.pendingApprovals.map(\.id), ["a1"], "卡片保留")
+        await s.decide(a, .allowOnce)
+        XCTAssertNotEqual(s.decideError["a1"]?.text, "这台电脑上的 Bridge 还不支持交回终端，请更新 Mac 上的 Palmhelm", "同一个 400 对允许沿用原文案")
+    }
+
     func testSecondSubmissionWhileOpenSendsNothing() async {
         let (s, script) = fixture()
         let a = s.approvals["a1"]!

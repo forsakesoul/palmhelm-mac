@@ -19724,6 +19724,23 @@
         }
       }
     },
+    "这台电脑上的 Bridge 还不支持交回终端，请更新 Mac 上的 Palmhelm": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Bridge on this computer doesn't support Back to terminal yet. Update Palmhelm on your Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑上的 Bridge 还不支持交回终端，请更新 Mac 上的 Palmhelm"
+          }
+        }
+      }
+    },
     "这台设备上的待核对派发暂时无法读取，因此不能开始新的派发。请检查 Palmhelm 的应用数据目录权限，或重启 Palmhelm 后再试。": {
       "extractionState": "manual",
       "localizations": {

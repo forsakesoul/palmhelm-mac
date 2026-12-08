@@ -1100,7 +1100,11 @@ final class MacSession {
             if await settleAfterFailure(key, error) { return false }
             // 卡片已按 Bridge 状态撤下：说明放到卡外（主窗口与铃铛都显示），否则写进已不存在的卡里没人看得到（A1-107 F3）
             guard approvals[a.id]?.isPending(now: currentDate) == true else { note(LText(String(localized: "这一条已在别处处理、过期或撤回")), warn: true); return false }
-            if case BridgeError.http(400) = error { decideError[a.id] = LText(String(localized: "答案不完整，或选项已不可用；草稿已保留")) }
+            if case .release = choice, case BridgeError.http(400) = error, a.pendingKind == .approval {
+                // 旧 Bridge 不接受对普通审批的 release：卡片保留，卡内说明要更新 Mac 上的 Palmhelm。
+                decideError[a.id] = LText(String(localized: "这台电脑上的 Bridge 还不支持交回终端，请更新 Mac 上的 Palmhelm"))
+            }
+            else if case BridgeError.http(400) = error { decideError[a.id] = LText(String(localized: "答案不完整，或选项已不可用；草稿已保留")) }
             else { decideError[a.id] = LText(String(localized: "提交失败 · \(Self.describe(error))，草稿已保留")) }
             return false
         }
