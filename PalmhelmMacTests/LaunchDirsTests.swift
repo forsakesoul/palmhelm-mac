@@ -87,6 +87,18 @@ final class LaunchDirsTests: XCTestCase {
         XCTAssertNil(m.note)
     }
 
+    func testFirstReadFailureShowsTheNoteInsteadOfStayingOnReading() async {
+        let f = Fake(), m = LaunchDirsModel()
+        let runner: LaunchDirsModel.Runner = { await f.run($0) }
+        XCTAssertEqual(m.emptyPlaceholder, String(localized: "正在读取…"))
+        f.failNext = "file_unsafe"
+        m.submit(.list, runner: runner); await settle(m)
+        XCTAssertEqual(m.note, "文件权限异常")
+        XCTAssertNil(m.emptyPlaceholder, "失败提示已显示，不再停在“正在读取…”")
+        m.submit(.list, runner: runner); await settle(m)
+        XCTAssertEqual(m.emptyPlaceholder, String(localized: "还没有常用目录"))
+    }
+
     func testResetDropsStaleReplies() async {
         let f = Fake(), m = LaunchDirsModel()
         let runner: LaunchDirsModel.Runner = { await f.run($0) }

@@ -16,9 +16,7 @@ struct LaunchDirsRows: View {
         Section("常用目录") {
             Text("在 iPhone 上新建会话时，这些目录会出现在「常用目录」组里。这里只管理列表，移除不会删除文件夹。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
             if let note = model.note { Text(note).font(.caption).foregroundStyle(PalmhelmTheme.bad) }
-            if model.dirs.isEmpty {
-                Text(model.loaded ? String(localized: "还没有常用目录") : String(localized: "正在读取…")).foregroundStyle(PalmhelmTheme.secondaryText)
-            }
+            if let placeholder = model.emptyPlaceholder { Text(placeholder).foregroundStyle(PalmhelmTheme.secondaryText) }
             ForEach(model.dirs, id: \.path) { d in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

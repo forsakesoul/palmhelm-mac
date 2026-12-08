@@ -92,6 +92,13 @@ final class LaunchDirsModel {
     private(set) var pending = 0
     var busy: Bool { pending > 0 }
 
+    /// 列表为空时显示的占位：第一次读取失败时不能一直停在“正在读取…”（失败提示已在 note 里）。
+    var emptyPlaceholder: String? {
+        guard dirs.isEmpty else { return nil }
+        if loaded { return String(localized: "还没有常用目录") }
+        return note == nil ? String(localized: "正在读取…") : nil
+    }
+
     private var tail: Task<Void, Never> = Task {}
 
     /// 换数据目录 / 二进制后旧结果作废：代次变了，排在前面的应答不再写入。
