@@ -265,4 +265,25 @@ final class MacArchiveRemoteTests: XCTestCase {
         s.setDraft(d, for: "A")
         XCTAssertEqual(placed(s).reasons["A"], ArchivePlacement.Reason.draft.text)
     }
+
+    // 已导入过的设备重启后：第一份远程快照到手之前，位置仍按本机记录判定（已归档不回主列表）；拉取一直失败也一样。
+    func testArchivedStaysOffMainBeforeFirstRemoteSnapshot() async throws {
+        let fake = RemoteFake([ArchiveSnapshot(rev: 1, records: [])])
+        let s = session(fake)
+        s.archive.touch("b1|A", title: "P", lastActivity: Self.t0)
+        _ = s.archive.transform("b1|A") { ArchiveRules.archiveManually($0, ArchiveEvidence(online: false)) }
+        try await feed(s, state(rev: 1)) // 导入并拉到第一份快照
+        try await waitUntil("ready") { s.remoteArchiveReady }
+        // 模拟重启：远程状态清空、导入标记仍在，之后拉取挂起
+        s.resetArchiveRemote()
+        await fake.gateFirst()
+        try await feed(s, state(rev: 1))
+        try await waitUntil("fetch gated") { await fake.isGated }
+        XCTAssertTrue(s.remoteArchiveMode)
+        XCTAssertFalse(s.remoteArchiveReady)
+        XCTAssertFalse(placed(s).main.contains { $0.key == "A" }, "archived must not return to the main list before the first snapshot")
+        XCTAssertEqual(placed(s).archived.map(\.id), ["A"])
+        XCTAssertEqual(s.railSections.flatMap(\.keys).contains("A"), false)
+        await fake.open()
+    }
 }
