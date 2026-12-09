@@ -1694,7 +1694,9 @@ final class MacSession {
     /// state 拉取与实时 targets 事件共用（A1-089 F4）。线程只可能是所选目标自己的那一条；遗留的旧系统线程编号在这里也回落。
     private func fixSelection() {
         let targets = state?.targets ?? []
-        if selectedTarget == nil || !targets.contains(where: { $0.id == selectedTarget }) {
+        // 「最近关闭」里的历史行不在 targets 里但有整理记录：用户点开后保持选中（#291）；已删除的才弹回。
+        let keptHistory = selectedTarget.map(hasLiveArchiveRecord) ?? false
+        if selectedTarget == nil || (!targets.contains(where: { $0.id == selectedTarget }) && !keptHistory) {
             if let first = autoTarget(targets) {
                 selectedTarget = first
                 selectedThread = threads(for: first).first?.id

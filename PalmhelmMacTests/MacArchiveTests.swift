@@ -147,6 +147,29 @@ final class MacArchiveTests: XCTestCase {
         XCTAssertNil(gone?.target)
     }
 
+    // #291：点开「最近关闭」里不在登记表的历史行后，下一次权威 targets 不能把选中弹回默认会话；已删除的才弹回。
+    func testSelectedHistoryRowSurvivesTargetsUpdateButDeletedOneIsReset() async throws {
+        let s = session()
+        let onlyB = #"[{"projectName":"Q","id":"B","online":true}]"#
+        try await feed(s, state(online: true, observation: obs(Self.t0), targets: onlyB, history: "[]"))
+        s.archive.touch("b1|gone", title: "已关闭的会话", lastActivity: Self.t0 - Self.day)
+        s.selectTarget("gone")
+        XCTAssertEqual(s.selectedTarget, "gone")
+        try await feed(s, state(online: true, observation: obs(Self.t0 + 1), targets: onlyB, history: "[]"))
+        XCTAssertEqual(s.selectedTarget, "gone", "an archived history row the user opened must stay selected")
+        s.archive.transform("b1|gone") { var r = $0; r.deleted = true; return r }
+        try await feed(s, state(online: true, observation: obs(Self.t0 + 2), targets: onlyB, history: "[]"))
+        XCTAssertEqual(s.selectedTarget, "B", "a deleted history row falls back to the default target")
+    }
+
+    // #291 F2：Bridge 对已不在登记表的目标回 404，界面不能露出 "PalmhelmKit.BridgeError 错误 0"。
+    func testTranscriptFailureTextExplains404AndDescribesOtherErrors() {
+        XCTAssertEqual(MacSession.transcriptFailureText(BridgeError.http(status: 404)), "这个会话已不在 Bridge 的列表里，读不到会话记录")
+        XCTAssertEqual(MacSession.transcriptFailureText(BridgeError.http(status: 401)), MacSession.describe(BridgeError.http(status: 401)))
+        XCTAssertEqual(MacSession.transcriptFailureText(BridgeError.decoding), MacSession.describe(BridgeError.decoding))
+        XCTAssertFalse(MacSession.transcriptFailureText(BridgeError.http(status: 500)).contains("PalmhelmKit.BridgeError"))
+    }
+
     // R3：同一帧的新排队工作在第 7 天也必须保护（经最终合并后裁决）。
     func testSameFrameWorkProtectsOnTheSeventhDay() async throws {
         let s = session()

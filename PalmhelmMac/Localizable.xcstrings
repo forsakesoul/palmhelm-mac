@@ -5948,6 +5948,23 @@
         }
       }
     },
+    "这个会话已不在 Bridge 的列表里，读不到会话记录": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session is no longer in the Bridge list, so its transcript can't be read"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个会话已不在 Bridge 的列表里，读不到会话记录"
+          }
+        }
+      }
+    },
     "地址无效": {
       "extractionState": "extracted_with_value",
       "localizations": {

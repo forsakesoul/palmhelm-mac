@@ -89,16 +89,27 @@ extension MacSession {
         }
     }
 
-    /// 一次投影：已登记目标 + 整理记录里已不在登记表的历史目标，各自按 `ArchivePlacement` 落到主列表 / 最近关闭 / 已归档。
-    func placeRail(facts f: RailFacts) -> RailPlacement {
-        var out = RailPlacement()
-        let targets = state?.targets ?? []
+    /// 整理记录（远程模式取 Bridge 的、本机模式取本机的），按目标编号。
+    private func archiveRecords() -> [String: ArchiveRecord] {
         var records: [String: ArchiveRecord] = [:]
         if remoteArchiveReady {
             for (id, r) in archiveRemote.records { records[id] = r.placementRecord }
         } else if archiveBridgeId != nil {
             for (key, r) in archive.all where key.hasPrefix(archivePrefix) { records[String(key.dropFirst(archivePrefix.count))] = r }
         }
+        return records
+    }
+
+    /// 该目标有未删除的整理记录：它不在登记表里也仍显示在「最近关闭」/已归档里，选中它时 `fixSelection` 不能当成失效目标弹回。
+    func hasLiveArchiveRecord(_ id: String) -> Bool {
+        archiveRecords()[id].map { !$0.deleted } ?? false
+    }
+
+    /// 一次投影：已登记目标 + 整理记录里已不在登记表的历史目标，各自按 `ArchivePlacement` 落到主列表 / 最近关闭 / 已归档。
+    func placeRail(facts f: RailFacts) -> RailPlacement {
+        var out = RailPlacement()
+        let targets = state?.targets ?? []
+        let records = archiveRecords()
         func put(_ id: String, _ target: TargetSummary?, title: String, last: Int) {
             let ev = archiveEvidence(id, facts: f)
             switch Self.archivePlacement(record: records[id], online: ev.online, protected: ev.protected, work: archiveWork(id, facts: f)) {
