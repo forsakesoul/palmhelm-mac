@@ -31,9 +31,21 @@ struct AlertsPopover: View {
     }
 }
 
+/// 相对时间，每 30 秒刷新一次。`Text(date, format:)` 只在渲染那一刻格式化，之后不会自己重绘；
+/// 记录时间可能比本机时钟略晚，钳到 1 秒前：差值接近 0 时系统会写成「0 秒钟后」。
+/// 传字符串而不是 `Text(date, format:)`：后者的输入（钳位后的日期）不随时间变，SwiftUI 会跳过重新格式化。
+struct RelativeTimeText: View {
+    let date: Date
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+            Text(min(date, ctx.date.addingTimeInterval(-1)).formatted(Date.relativeStyle(.numeric)))
+        }
+    }
+}
+
 /// 相对时间（缺失就不显示）。
-private func relativeTime(_ ms: Int?) -> Text? {
-    ms.map { Text(Date(timeIntervalSince1970: Double($0) / 1000), format: Date.relativeStyle(.numeric)) }
+private func relativeTime(_ ms: Int?) -> RelativeTimeText? {
+    ms.map { RelativeTimeText(date: Date(timeIntervalSince1970: Double($0) / 1000)) }
 }
 
 private struct ReminderCard: View {
