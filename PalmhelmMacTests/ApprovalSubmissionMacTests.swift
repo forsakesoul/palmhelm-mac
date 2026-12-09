@@ -92,6 +92,25 @@ final class ApprovalSubmissionMacTests: XCTestCase {
         }
     }
 
+    /// 接线：链路没断（不会再拉 state），流里推来该审批已结算的帧，就自动核对并结算；仍是 pending 的帧不发请求（自测 W2-035 §2）。
+    func testApprovalFrameThatIsNoLongerPendingReconcilesUnconfirmedSubmission() async {
+        let (s, script) = fixture()
+        await submit(s, .allow)
+        XCTAssertEqual(phase(s), .unconfirmed)
+
+        let calls = script.detailCalls
+        s.applyApprovalFrame(Self.view("a1"))
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(phase(s), .unconfirmed, "仍是 pending 的帧不触发核对")
+        XCTAssertEqual(script.detailCalls, calls)
+
+        script.onDetail { Self.detail(Self.view("a1", status: "allowed", decidedBy: Self.me)) }
+        s.applyApprovalFrame(Self.view("a1", status: "allowed", decidedBy: Self.me))
+        for _ in 0..<100 where phase(s) == .unconfirmed || phase(s) == .reconciling { try? await Task.sleep(for: .milliseconds(20)) }
+        guard case .settled(.mine) = phase(s) else { XCTFail("应自动结算为本机生效：\(String(describing: phase(s)))"); return }
+        XCTAssertEqual(script.ops, ["decide"], "核对不重发")
+    }
+
     func testRetryAfterAlreadyEffectiveNeverResends() async {
         let (s, script) = fixture()
         await submit(s, .allow)

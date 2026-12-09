@@ -906,6 +906,13 @@ final class MacSession {
         restoreArchivedForWork(target(forApproval: a)?.id) // 新待答立即恢复可见（只走正证据路径）
     }
 
+    /// 流里的审批帧：已结算（别处处理、撤回、过期）时顺手核对“送达待确认”的提交。
+    /// 链路没断、只是某次提交超时的场景不会再拉权威 state，只有这一帧能让卡片自动结算（自测 W2-035 §2）；没有待核对记录时核对函数直接返回。
+    func applyApprovalFrame(_ a: ApprovalView) {
+        mergeApproval(a)
+        if a.status != ApprovalStatus.pending.rawValue { reconcileSubmissionsIfNeeded() }
+    }
+
     /// 最近一次决定的反馈（卡片提交后会消失，所以反馈独立于卡片；10 秒后自动清除）。
     var lastDecisionNote: LText?
     /// 这条反馈是不是警示（卡被别处处理 / 过期 / 撤回），界面据此换色，不显示成“成功”的绿色。
@@ -1455,7 +1462,7 @@ final class MacSession {
                             if item.text.hasPrefix("switched:") { try? await self.pullState() } // 切换完成的回执：刷新绑定
                         case .progress(let p): self.applyProgress(key: p.eventKey, state: p.state, reason: p.reason, queue: p.queue, stop: p.stop)
                         case .inbound(let c): self.mergeCommand(c)
-                        case .approval(let a): self.mergeApproval(a)
+                        case .approval(let a): self.applyApprovalFrame(a)
                         case .targets(let t, let spaces, let blocked, let fresh, let observation): self.applyTargetsFrame(t, spaces: spaces, currentBlocked: blocked, currentBlockedFresh: fresh, observation: observation); self.fixSelection(); self.evaluateRecommendation() // 结构变化重新评估（A1-136 F2-R2）
                         case .resetRequired: await self.refresh(); since = self.history.last?.seq
                         case .device(let d): self.applyDeviceFrame(d) // 本设备权限 / 暂停变化（device 帧）：即时更新
