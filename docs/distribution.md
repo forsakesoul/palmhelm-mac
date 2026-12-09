@@ -44,7 +44,7 @@ scripts/notarize-mac.sh --app <Palmhelm.app> [--out <DMG>]      # 签名 → 公
 
 1. `scripts/build-release-mac.sh` → `scripts/notarize-mac.sh --app <Palmhelm.app>`，得到已 staple 的最终 DMG。
 2. 上传到 GitHub Release（`v<版本>-<构建号>`，资产名 `Palmhelm.dmg`），再从 Release 回下载核对 SHA-256 与 DMG 内 App 的版本、构建号。
-3. `scripts/appcast-item.sh <最终DMG>`：打印一个 `<item>`（脚本自检签名并核对 App 内公钥，不改任何文件）。
+3. `scripts/appcast-item.sh <最终DMG> --changelog <公开仓 checkout>`：打印一个 `<item>`（脚本自检签名并核对 App 内公钥，不改任何文件）；公开仓的 `CHANGELOG.md` 与 `CHANGELOG.zh-CN.md` 都要先有本版 `## <版本> (<构建号>)` 一节，它们按系统语言显示在更新窗口里，缺一份脚本失败。
 4. 在公开仓 `docs/appcast.xml` 追加该 item 并合入（**先 Release 后 feed**：feed 指向的 Release 必须已可下载）。
 
 回滚：撤回 `docs/appcast.xml` 中的 item 只阻止 Pages 回源后新的 Sparkle 发现；下载页仍指向 latest，已下载或待安装的客户端不受影响，修复靠更高构建号的版本。首个带 Sparkle 的版本（替代 #115 的自研检查）用户须手动安装一次。
