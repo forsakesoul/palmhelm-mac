@@ -20978,6 +20978,182 @@
           }
         }
       }
+    },
+    "终端命令": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal command"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端命令"
+          }
+        }
+      }
+    },
+    "安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装"
+          }
+        }
+      }
+    },
+    "重新安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reinstall"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新安装"
+          }
+        }
+      }
+    },
+    "已安装": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装"
+          }
+        }
+      }
+    },
+    "需要重新安装（App 位置、数据目录或 Bridge 路径有变化）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reinstall needed (the app location, data folder or Bridge path changed)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要重新安装（App 位置、数据目录或 Bridge 路径有变化）"
+          }
+        }
+      }
+    },
+    "已有同名文件，未改动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name already exists; left untouched"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有同名文件，未改动"
+          }
+        }
+      }
+    },
+    "如果终端提示找不到命令，把 ~/.local/bin 加入 PATH：echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the terminal can't find the command, add ~/.local/bin to PATH: echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果终端提示找不到命令，把 ~/.local/bin 加入 PATH：echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc"
+          }
+        }
+      }
+    },
+    "找不到 Bridge 二进制，无法安装终端命令。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bridge binary not found; the terminal command can't be installed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到 Bridge 二进制，无法安装终端命令。"
+          }
+        }
+      }
+    },
+    "操作没有成功：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That didn't work: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作没有成功：%@"
+          }
+        }
+      }
+    },
+    "此线程不支持直接发送": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This thread can't be sent to directly"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此线程不支持直接发送"
+          }
+        }
+      }
+    },
+    "安装后，在终端里用 %@ claude 或 %@ codex 启动的会话，可以在 Palmhelm 里查看、处理审批和发送消息。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After installing, you can view sessions you start in a terminal with %@ claude or %@ codex, handle their approvals, and send them messages from Palmhelm."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装后，在终端里用 %@ claude 或 %@ codex 启动的会话，可以在 Palmhelm 里查看、处理审批和发送消息。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

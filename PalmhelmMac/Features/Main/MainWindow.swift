@@ -470,7 +470,11 @@ private struct ThreadColumn: View {
             PaperDivider()
             switchPrompt(threadId) // 目标切换的结果 / 多候选（迟到的候选也能选）
             // 发送目标与判定一致：绑定线程走飞书绑定；agent 名可直达的其他线程走「派给」（不改绑定）；其余非绑定线程只给切换入口，不给输入框。
-            if let t = target, let agent = directAgent(threadId) {
+            if let t = target, SendGuard.targetReadOnly(t), directAgent(threadId) != nil || session.state?.binding?.targetId == t.id {
+                // #140：这条消息实际要发往的目标是只读（运行在普通终端的会话）：只给一行说明，不给输入框与切换入口
+                Text(SendGuard.plainTargetNote).font(.callout).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            } else if let t = target, let agent = directAgent(threadId) {
                 // 线程≠绑定但可直达：不受飞书绑定的切换/失败状态约束（I3），消息经「派给」发到该线程的 agent
                 composer(t, direct: agent)
             } else if session.switching {
@@ -481,16 +485,21 @@ private struct ThreadColumn: View {
                 Text("没有可以接收消息的在线目标：等 agent 上线后再发送。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(12)
             } else if let t = target, session.state?.binding?.targetId != t.id {
                 // 不可直达的线程：不给一个看似能发、实际发到别处的输入框，只说明情况并给唯一的切换入口（A1-109 §2 输入区）
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("此线程不支持直接发送，可把当前目标切到这里").font(.callout)
-                        Text("切换后，从 Palmhelm 和飞书发的消息都会进入这里").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                if t.isHerdrTarget {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("此线程不支持直接发送，可把当前目标切到这里").font(.callout)
+                            Text("切换后，从 Palmhelm 和飞书发的消息都会进入这里").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                        }
+                        Spacer()
+                        Button("把消息目标切换到这里") { Task { await session.switchTo(project: t.projectName, agent: t.agentName, targetId: t.id, inThread: t.id) } }
+                            .buttonStyle(.palmhelmProminent).disabled(!session.canControl)
                     }
-                    Spacer()
-                    Button("把消息目标切换到这里") { Task { await session.switchTo(project: t.projectName, agent: t.agentName, targetId: t.id, inThread: t.id) } }
-                        .buttonStyle(.palmhelmProminent).disabled(!session.canControl)
+                    .padding(12)
+                } else {
+                    // 切换是 Herdr 目标的操作（飞书绑定靠 Herdr 观测）：非 Herdr 目标不给按钮
+                    Text("此线程不支持直接发送").font(.callout).foregroundStyle(PalmhelmTheme.secondaryText).padding(12)
                 }
-                .padding(12)
             } else if target == nil {
                 Text("这个目标已不在 Bridge 的列表里，不能发送。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(12)
             } else if let t = target {
@@ -713,14 +722,15 @@ private struct ThreadColumn: View {
             TimelineView(.periodic(from: .now, by: 30)) { ctx in // 状态文字每 30 秒刷新
                 ThreadHeaderBar(statusText: session.activityText(t, at: ctx.date), statusTone: activityTone(session.activityKind(t)), durationText: nil,
                                 modelText: ModelText.short(t, offline: session.link != .connected),
-                                modelAccessibility: ModelText.accessibility(t, offline: session.link != .connected))
+                                modelAccessibility: ModelText.accessibility(t, offline: session.link != .connected),
+                                runtimeText: ThreadIdentity.runtimeLabel(t))
             }
             Spacer(minLength: 12)
             TimelineView(.periodic(from: .now, by: 30)) { _ in // 详情里的状态文字同样每 30 秒刷新
-                ThreadDetailsButton(details: threadDetails(t), secondaryAction: feishuSwitchAction(t), onDetailsShownChange: { detailsShown = $0 })
+                ThreadDetailsButton(details: threadDetails(t), secondaryAction: t.isHerdrTarget ? feishuSwitchAction(t) : nil, onDetailsShownChange: { detailsShown = $0 })
             }
             .layoutPriority(1)
-            revealButton(t, compact: compactReveal).layoutPriority(1)
+            if t.isHerdrTarget { revealButton(t, compact: compactReveal).layoutPriority(1) } // 「在 Herdr 中显示」只对 Herdr 目标有意义
         }
     }
 

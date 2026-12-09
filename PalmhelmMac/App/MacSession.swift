@@ -725,7 +725,9 @@ final class MacSession {
             guard titleScopeHeld(scope) else { return (false, LText(Self.titleSavedOnOldConnection)) }
             try? await pullState() // 名字已保存；同步失败不算改名失败，下一帧 targets 会带上
             guard titleScopeHeld(scope) else { return (false, LText(Self.titleSavedOnOldConnection)) }
-            return herdr == "synced" ? (true, LText(String(localized: "已保存"))) : (true, LText(String(localized: "名字已保存；Herdr 窗口名未同步")))
+            // 非 Herdr 目标（plain/ph）没有 Herdr 窗口名可同步：名字存在 Bridge 即算已保存。
+            let nonHerdr = state?.targets.first { $0.id == scope.targetId }.map { !$0.isHerdrTarget } ?? false
+            return (herdr == "synced" || nonHerdr) ? (true, LText(String(localized: "已保存"))) : (true, LText(String(localized: "名字已保存；Herdr 窗口名未同步")))
         }
     }
 
@@ -2462,6 +2464,8 @@ final class MacSession {
     private func deliver(_ text: String, wire: String, targetId: String?, draft: String, attachmentPaths: [String], attachmentSources: [AttachmentSource] = [], mode: SendMode? = nil, queueTTLSeconds: Int? = nil, autoQueueDeadline: Bool = true, agent: String? = nil, replacing: UUID? = nil) async -> Delivery {
         guard sendOverride != nil || (endpoint != nil && token != nil), canControl else { return Delivery(ok: false, id: nil) }
         // #225：所有发送入口最终都经这里。空闲但有后台命令的目标，没有确认就零请求（草稿保留）；owner 操作不是发给 agent 的消息，不拦。
+        // #140：目标声明只读（运行在普通终端的会话）时本地拒绝，零请求、草稿保留；先于后台命令确认。owner 操作不拦。
+        if targetReadOnly(targetId, wire: wire, direct: agent != nil) { return Delivery(ok: false, id: nil, refusal: LText(SendGuard.plainTargetNote)) }
         if !BackgroundConfirm.granted, needsBackgroundConfirm(targetId, wire: wire, direct: agent != nil) { return Delivery(ok: false, id: nil, refusal: LText(Self.backgroundConfirmRefusal)) }
         // 显式期限优先；没有显式期限时，默认 3600 只在条件都满足时补（显式「一直等待」不补）。不满足时保持不带期限的原行为。
         let ttl = queueTTLSeconds ?? (autoQueueDeadline && queueDeadlineDefaultApplies(targetId) ? 3600 : nil)
@@ -2711,6 +2715,12 @@ final class MacSession {
         guard link == .connected else { return LText(String(localized: "未连接 Bridge，暂时不能发送")) }
         if device?.paused == true { return LText(String(localized: "这台设备已暂停接收任务，发送会被拒绝")) }
         return nil
+    }
+
+    /// #140：这条消息要发往的目标是否只读（Bridge 声明 capabilities.send == false）。判断在 Kit 的 SendGuard；owner 操作不是发给 agent 的消息，不拦。
+    func targetReadOnly(_ targetId: String?, wire: String, direct: Bool) -> Bool {
+        guard let targetId, direct || OwnerOperation.kind(ofWire: wire) == nil else { return false }
+        return SendGuard.targetReadOnly(state?.targets.first { $0.id == targetId })
     }
 
     /// #225：这条消息发给这个目标前是否要先确认。判断在 Kit 的 SendGuard；owner 操作（面板、重置等）不是发给 agent 的消息，不要求确认。
