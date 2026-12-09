@@ -102,6 +102,7 @@ struct SettingsView: View {
                     Text("正则，一个捕获组；匹配 Herdr agent 名得到编组名。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
                 Section("审批钩子") { HookInstallationRows() }
+                CLIShimRows()
             }.palmhelmListRows()
         }.palmhelmListSurface()
             .formStyle(.grouped)

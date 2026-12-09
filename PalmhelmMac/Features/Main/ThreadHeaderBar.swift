@@ -18,10 +18,16 @@ struct ThreadHeaderBar: View {
     let modelText: String?
     /// 模型胶囊的读屏文字（含来源、完整模型、等级）：可见文字只有简写；nil 时读可见文字。
     var modelAccessibility: String? = nil
+    /// 运行时胶囊（#140）：palmhelm run / 普通终端；Herdr 目标为 nil 不显示。
+    var runtimeText: String? = nil
 
     var body: some View {
         HStack(spacing: 8) {
             statusCapsule
+            if let runtimeText {
+                capsule { Text(runtimeText).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1).truncationMode(.tail) }
+                    .accessibilityIdentifier("threadHeader.runtime")
+            }
             if let modelText {
                 capsule { Text(modelText).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(1).truncationMode(.tail) }
                     .accessibilityElement(children: .ignore)
