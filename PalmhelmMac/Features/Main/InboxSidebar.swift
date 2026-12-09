@@ -257,7 +257,7 @@ struct RequestHeader: View {
                 .font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(2).truncationMode(.tail)
             }
             Spacer(minLength: 4)
-            Text(Date(timeIntervalSince1970: Double(approval.createdT) / 1000), format: Date.relativeStyle(.numeric)).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
+            RelativeTimeText(date: Date(timeIntervalSince1970: Double(approval.createdT) / 1000)).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
         }
     }
 }
