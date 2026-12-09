@@ -312,12 +312,7 @@ private struct ThreadColumn: View {
                                     Text(note.text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.vertical, 4)
                                 }
                                 if let t = session.transcripts[threadId], t.status == .ok {
-                                    TranscriptTopMarker(thread: t) {
-                                        // 本地展开：停在新窗口顶部；网络前插：停在原来的第一条（它仍在窗口内）
-                                        let local = t.hasRowsAboveWindow
-                                        let first = t.visibleItems.first?.id
-                                        Task { await session.loadTranscriptOlder(threadId); if let target = local ? session.transcripts[threadId]?.visibleItems.first?.id : first { proxy.scrollTo(target, anchor: .top) } }
-                                    }
+                                    TranscriptTopMarker(thread: t) { loadOlderKeepingPosition(proxy, threadId) }
                                     // owner 操作按发起位置（transcript 条目锚）渲染，原发送时间与位置不因结果到达而改变；一次投影，数据变化才重算。
                                     let ownerPlacement = session.ownerPlacement(threadId: threadId, visibleItemIds: Set(t.visibleItems.map(\.id)))
                                     ForEach(Array(t.visibleItems)) { item in let _ = MacRenderCounter.bump("row"); TranscriptItemRow(item: item, highlight: session.located?.highlight(for: threadId), agentWorking: session.targetWorking(threadId), linkedCommand: session.linkedCommand(item.receipt), status: session.recordStatus(item.receipt), folding: foldingFor(item, threadId: threadId, proxy: proxy)).id(item.id).palmhelmReveal().modifier(FadeInOnAppear(enabled: session.transcriptSettled(threadId) && knownFor == threadId && !knownIds.contains(item.id)))
@@ -366,7 +361,10 @@ private struct ThreadColumn: View {
                     .onChange(of: threadId) { _, id in if MacDiagnostics.enabled { chrome.jumpToLatestForTest = jumpToLatestAction(proxy, id) } }
                     .onDisappear { chrome.jumpToLatestForTest = nil }
                     #endif
-                    .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }, action: observeThreadGeometry)
+                    .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { old, new in
+                        observeThreadGeometry(old, new)
+                        autoLoadOlderAtTop(old, new, proxy, threadId)
+                    }
                     .onScrollPhaseChange { _, phase in chrome.phaseChanged(to: HeaderCollapsePhase(phase)) }
                     .onPreferenceChange(FooterHeightKey.self) { footerHeight = $0 }
                     .onChange(of: footerHeight) { _, _ in followBottom(proxy, threadId) }
@@ -566,6 +564,24 @@ private struct ThreadColumn: View {
     private func contentMounted(_ proxy: ScrollViewProxy, _ threadId: String) {
         if let l = session.located, l.threadId == threadId { Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } }
         else { followBottom(proxy, threadId) }
+    }
+
+    /// 加载更早的记录并保持阅读位置（按钮与“用户滚到顶”共用）：本地展开停在新窗口顶部；网络前插停在原来的第一条（它仍在窗口内）。
+    private func loadOlderKeepingPosition(_ proxy: ScrollViewProxy, _ threadId: String) {
+        guard let t = session.transcripts[threadId] else { return }
+        let local = t.hasRowsAboveWindow
+        let first = t.visibleItems.first?.id
+        Task { await session.loadTranscriptOlder(threadId); if let target = local ? session.transcripts[threadId]?.visibleItems.first?.id : first { proxy.scrollTo(target, anchor: .top) } }
+    }
+
+    /// #287：用户往上滚到顶时，与点按钮同一个动作。加载后的 scrollTo 是程序滚动、偏移变大，且不是用户手势，不会连环触发；继续上滚才取下一页。
+    private func autoLoadOlderAtTop(_ old: ScrollGeometry, _ new: ScrollGeometry, _ proxy: ScrollViewProxy, _ threadId: String) {
+        guard let t = session.transcripts[threadId], t.status == .ok else { return }
+        let layoutChanged = old.contentSize != new.contentSize || old.containerSize != new.containerSize || old.contentInsets != new.contentInsets
+        func offset(_ g: ScrollGeometry) -> CGFloat { MacThreadChrome.normalizedOffset(contentOffsetY: g.contentOffset.y, insetTop: g.contentInsets.top, contentHeight: g.contentSize.height, containerHeight: g.containerSize.height, insetBottom: g.contentInsets.bottom) }
+        let showsLoadButton = !(t.atStart && !t.hasRowsAboveWindow)
+        guard TopAutoLoadRules.shouldLoad(oldOffsetY: offset(old), newOffsetY: offset(new), layoutChanged: layoutChanged, userDriven: userScrolling, showsLoadButton: showsLoadButton, loadingOlder: t.loadingOlder) else { return }
+        loadOlderKeepingPosition(proxy, threadId)
     }
 
     /// 滚动几何上报（#199 拆出：内联闭包与整条 modifier 链一起推断会超时）。

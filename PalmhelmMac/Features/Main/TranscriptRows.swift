@@ -154,7 +154,7 @@ struct TranscriptTopMarker: View {
             if thread.atStart, !thread.hasRowsAboveWindow {
                 Text(TranscriptCopy.startMarker(firstT: thread.items.first?.t)).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             } else {
-                // 只由点击加载：标记出现（包括打开对话、列表很短时）不自动请求，否则会在没有操作时拉取旧页或上移窗口（O1-341 / O1-344）
+                // 点击、或用户往上滚到顶（TopAutoLoadRules，#287）才加载：标记仅仅出现（打开对话、列表很短时）不自动请求，否则会在没有操作时拉取旧页或上移窗口（O1-341 / O1-344）
                 Button(action: loadOlder) {
                     HStack(spacing: 6) {
                         if thread.loadingOlder { ProgressView().controlSize(.mini) }
