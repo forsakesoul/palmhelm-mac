@@ -162,6 +162,14 @@ final class MacArchiveTests: XCTestCase {
         XCTAssertEqual(s.selectedTarget, "B", "a deleted history row falls back to the default target")
     }
 
+    // #291 F2：Bridge 对已不在登记表的目标回 404，界面不能露出 "PalmhelmKit.BridgeError 错误 0"。
+    func testTranscriptFailureTextExplains404AndDescribesOtherErrors() {
+        XCTAssertEqual(MacSession.transcriptFailureText(BridgeError.http(status: 404)), "这个会话已不在 Bridge 的列表里，读不到会话记录")
+        XCTAssertEqual(MacSession.transcriptFailureText(BridgeError.http(status: 401)), MacSession.describe(BridgeError.http(status: 401)))
+        XCTAssertEqual(MacSession.transcriptFailureText(BridgeError.decoding), MacSession.describe(BridgeError.decoding))
+        XCTAssertFalse(MacSession.transcriptFailureText(BridgeError.http(status: 500)).contains("PalmhelmKit.BridgeError"))
+    }
+
     // R3：同一帧的新排队工作在第 7 天也必须保护（经最终合并后裁决）。
     func testSameFrameWorkProtectsOnTheSeventhDay() async throws {
         let s = session()

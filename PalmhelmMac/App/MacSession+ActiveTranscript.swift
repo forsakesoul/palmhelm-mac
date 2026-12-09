@@ -170,11 +170,17 @@ extension MacSession {
             touchTranscript(id)
         case .failure(let error):
             // 已有内容时保留并标记陈旧（可重试）；没有内容时显示失败
-            if transcripts[id]?.items.isEmpty ?? true { transcripts[id]?.status = .failed(error.localizedDescription) } else { transcripts[id]?.markStale() }
+            if transcripts[id]?.items.isEmpty ?? true { transcripts[id]?.status = .failed(Self.transcriptFailureText(error)) } else { transcripts[id]?.markStale() }
             return false
         }
         enforceTranscriptMemoryCap()
         return true
+    }
+
+    /// 读会话记录失败的界面文案：Bridge 回 404（目标不在登记表里，如「最近关闭」里的历史行）单独说明，其余走统一的 describe（不用 localizedDescription，它会露出 "PalmhelmKit.BridgeError 错误 0"）。
+    nonisolated static func transcriptFailureText(_ error: Error) -> String {
+        if let e = error as? BridgeError, case .http(404) = e { return String(localized: "这个会话已不在 Bridge 的列表里，读不到会话记录") }
+        return describe(error)
     }
 
     /// 更早页：只在当前激活线程、线程仍是发起时的快照、连接未换时采纳。
