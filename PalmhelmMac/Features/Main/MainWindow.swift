@@ -216,7 +216,9 @@ private struct ThreadColumn: View {
     @State private var threadRenameScope: LedgerScope? // 打开弹层时捕获的改名范围；提交前由会话层复核
     @State private var windowVisible = true // 窗口未被遮挡（WindowVisibilityReader）：隐藏、最小化或完全遮挡时为假
     @State private var stuck = true // 对话滚动区是否贴底（G：只有贴底才跟随内容增高）
-    @State private var userScrolling = false // 用户正在拖动 / 惯性滚动（S2：此时以几何为准）
+    @State private var userScrolling = false
+    /// #287：加载后的 scrollTo 是程序滚动（偏移可能更小），在这段时间内不当作用户上滚；不用滚动阶段判断，因为普通滚轮事件没有阶段
+    @State private var autoLoadQuietUntil = Date.distantPast // 用户正在拖动 / 惯性滚动（S2：此时以几何为准）
     @State private var followTask: Task<Void, Never>? // 排队中的滚底（单飞：新计划替换旧计划）
     @State private var footerHeight: CGFloat = 0
     // 头部随滚动收起（规则 A，见 ThreadChromeSupport.swift）：局部引用，只有 hidden 被叶子观察；根与消息行不读它。
@@ -571,16 +573,20 @@ private struct ThreadColumn: View {
         guard let t = session.transcripts[threadId] else { return }
         let local = t.hasRowsAboveWindow
         let first = t.visibleItems.first?.id
-        Task { await session.loadTranscriptOlder(threadId); if let target = local ? session.transcripts[threadId]?.visibleItems.first?.id : first { proxy.scrollTo(target, anchor: .top) } }
+        Task {
+            await session.loadTranscriptOlder(threadId)
+            if let target = local ? session.transcripts[threadId]?.visibleItems.first?.id : first { proxy.scrollTo(target, anchor: .top) }
+            autoLoadQuietUntil = Date().addingTimeInterval(TopAutoLoadRules.quietAfterLoad)
+        }
     }
 
-    /// #287：用户往上滚到顶时，与点按钮同一个动作。加载后的 scrollTo 是程序滚动、偏移变大，且不是用户手势，不会连环触发；继续上滚才取下一页。
+    /// #287：用户往上滚到顶时，与点按钮同一个动作。加载后 1 秒内忽略（程序滚动不连环触发）；之后继续上滚才取下一页。
     private func autoLoadOlderAtTop(_ old: ScrollGeometry, _ new: ScrollGeometry, _ proxy: ScrollViewProxy, _ threadId: String) {
         guard let t = session.transcripts[threadId], t.status == .ok else { return }
         let layoutChanged = old.contentSize != new.contentSize || old.containerSize != new.containerSize || old.contentInsets != new.contentInsets
         func offset(_ g: ScrollGeometry) -> CGFloat { MacThreadChrome.normalizedOffset(contentOffsetY: g.contentOffset.y, insetTop: g.contentInsets.top, contentHeight: g.contentSize.height, containerHeight: g.containerSize.height, insetBottom: g.contentInsets.bottom) }
         let showsLoadButton = !(t.atStart && !t.hasRowsAboveWindow)
-        guard TopAutoLoadRules.shouldLoad(oldOffsetY: offset(old), newOffsetY: offset(new), layoutChanged: layoutChanged, userDriven: userScrolling, showsLoadButton: showsLoadButton, loadingOlder: t.loadingOlder) else { return }
+        guard TopAutoLoadRules.shouldLoad(oldOffsetY: offset(old), newOffsetY: offset(new), layoutChanged: layoutChanged, quiet: Date() >= autoLoadQuietUntil, showsLoadButton: showsLoadButton, loadingOlder: t.loadingOlder) else { return }
         loadOlderKeepingPosition(proxy, threadId)
     }
 

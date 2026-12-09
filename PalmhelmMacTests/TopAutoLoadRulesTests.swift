@@ -3,8 +3,8 @@ import XCTest
 
 // #287：滚到顶自动加载的触发规则真值表。
 final class TopAutoLoadRulesTests: XCTestCase {
-    private func load(old: CGFloat = 80, new: CGFloat = 40, layout: Bool = false, user: Bool = true, button: Bool = true, loading: Bool = false) -> Bool {
-        TopAutoLoadRules.shouldLoad(oldOffsetY: old, newOffsetY: new, layoutChanged: layout, userDriven: user, showsLoadButton: button, loadingOlder: loading)
+    private func load(old: CGFloat = 80, new: CGFloat = 40, layout: Bool = false, quiet: Bool = true, button: Bool = true, loading: Bool = false) -> Bool {
+        TopAutoLoadRules.shouldLoad(oldOffsetY: old, newOffsetY: new, layoutChanged: layout, quiet: quiet, showsLoadButton: button, loadingOlder: loading)
     }
 
     func testUserScrollingUpIntoTheTopLoads() {
@@ -19,7 +19,7 @@ final class TopAutoLoadRulesTests: XCTestCase {
         XCTAssertFalse(load(old: 400, new: 300), "还没到顶")
         XCTAssertFalse(load(old: 80, new: 61), "刚过阈值")
         XCTAssertFalse(load(layout: true), "布局变化（打开对话、内容增长、新消息）不算")
-        XCTAssertFalse(load(user: false), "程序滚动（加载后停在原第一条）不算，不会连环加载")
+        XCTAssertFalse(load(quiet: false), "加载后的静默期（程序滚动）不算，不会连环加载")
         XCTAssertFalse(load(button: false), "已到会话开头（显示开头标记）")
         XCTAssertFalse(load(loading: true), "已有请求在途")
     }
