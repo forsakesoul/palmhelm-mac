@@ -350,9 +350,9 @@ private struct ThreadColumn: View {
                     .overlay { // 骨架门禁：切换线程后直到当前激活的首个应答（或错误）到达才显示内容，不按计时；减弱动态效果时照样显示
                         // 两个互斥条件各自沿原门禁与原文案（打开会话 / 首次同步），不并成新门禁；骨架是贴底气泡流，铺满有限视口，用 Mac 真实 120 / 12 / bubbleAgent 尺寸。
                         if session.transcriptShowsSkeleton(threadId) {
-                            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在打开会话")).padding(16) }
+                            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在打开会话")).padding(16).pausesMotionWhenInactive() }
                         } else if session.rows(for: threadId).isEmpty, session.transcripts[threadId]?.status != .ok, session.link == .connecting {
-                            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在同步对话")).padding(16) }
+                            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在同步对话")).padding(16).pausesMotionWhenInactive() }
                         }
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) { let _ = MacRenderCounter.bump("footer"); footer(threadId, target: target, noneOnline: noneOnline) } // 底栏不占滚动内容，避免盖住最后一条（G）
