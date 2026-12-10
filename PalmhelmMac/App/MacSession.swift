@@ -1391,6 +1391,8 @@ final class MacSession {
 
     /// 测试入口：按 SSE progress 帧的顺序应用（与线上同一条路径）。
     func applyProgressForTest(key: String, state: String, reason: String?, queue: QueueMeta? = nil, stop: StopDisposition? = nil) { applyProgress(key: key, state: state, reason: reason, queue: queue, stop: stop) }
+    /// 测试等待原生确认补拉用：任务结束即“读取完成”（比固定时长的 sleep 可靠，不受主线程被占住的影响）。
+    func nativeConfirmationTaskForTest(_ key: String) -> Task<Void, Never>? { nativeConfirmTasks[key] }
     /// 测试入口：把一帧已解码的 SSE 事件交给线上同一个分发（progress / inbound）。
     func applyStreamEventForTest(_ ev: BridgeEvent) {
         switch ev {
