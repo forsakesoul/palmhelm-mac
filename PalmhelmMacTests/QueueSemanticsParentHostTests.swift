@@ -18,6 +18,31 @@ private struct QPClient: SearchTranscriptClient {
     }
 }
 
+/// 激活读取的替身（#73）：首页回合成的两条记录（etag "qp-1"），带这个 etag 再来回 304。每次激活都由生产路径（settleLatest）确认，
+/// 窗口 key / 遮挡翻转造成的重新激活也一样能自愈；记录每次调用与调用时的激活代次，setUp 超时时写进诊断。
+private final class QPTranscriptClient: SearchTranscriptClient, @unchecked Sendable {
+    private let lock = NSLock()
+    private var gens: [Int?] = []
+    /// 在主 actor 上读当前激活代次（测试里设置）。
+    var generationProbe: (@Sendable () async -> Int?)?
+    var calls: Int { lock.lock(); defer { lock.unlock() }; return gens.count }
+    var lastGeneration: Int? { lock.lock(); defer { lock.unlock() }; return gens.last ?? nil }
+    private func record(_ g: Int?) { lock.lock(); gens.append(g); lock.unlock() }
+    static let page = TranscriptPage(status: "ok", sessionEpoch: "qp-e", items: [
+        TranscriptItem(id: "qp-rec", role: "user", text: "记录里的消息 REC", t: 1_763_200_000_000, receipt: .init(commandKey: "REC", origin: "api", receiptState: "sent", eventKey: "REC")),
+        TranscriptItem(id: "qp-agent", role: "assistant", text: "好的，收到。", t: 1_763_200_060_000),
+    ], nextBefore: nil, hasMore: false, partial: false)
+    func search(q: String, limit: Int) async throws -> SearchResponse { throw URLError(.notConnectedToInternet) }
+    func transcript(targetId: String, before: String?, limit: Int) async throws -> TranscriptPage { throw URLError(.notConnectedToInternet) }
+    func targetHistory(targetId: String, before: String?, limit: Int) async throws -> TargetHistoryPage { throw URLError(.notConnectedToInternet) }
+    func transcriptConditional(targetId: String, before: String?, limit: Int, ifNoneMatch: String?) async throws -> TranscriptFetch {
+        record(await generationProbe?())
+        return ifNoneMatch == "qp-1" ? .notModified : .page(Self.page, etag: "qp-1")
+    }
+}
+
+private struct QPSetupFailure: Error, CustomStringConvertible { let description: String }
+
 /// 无障碍树文本：SwiftUI 的 label / value 可能是 NSAttributedString，不能经 Swift 的 String 桥接读取，改用 KVC 再取 .string。
 @MainActor private func axTexts(_ node: Any, depth: Int = 0) -> [String] {
     guard depth < 60, let obj = node as? NSObject else { return [] }
@@ -35,6 +60,7 @@ final class QueueSemanticsParentHostTests: XCTestCase {
     private var win: NSWindow!
     private var hv: NSHostingView<AnyView>!
     private var session: MacSession!
+    private var fake: QPTranscriptClient!
     private let pageKey = "palmhelm.mainPage"
     private var previousPage: Any?
     private let deadline = #","queueDeadlineT":1790000000000,"queueReason":"wait_turn","queuePosition":1,"observedAt":null,"phase":null"#
@@ -62,7 +88,10 @@ final class QueueSemanticsParentHostTests: XCTestCase {
         UserDefaults.standard.set(0, forKey: pageKey)
         let s = MacSession()
         s.streamDisabled = true
-        s.searchClientOverride = { nil } // 激活读取不发请求（否则后台写入会冲掉合成内容）；首应答门禁由下面按生产同一方式确认
+        let fake = QPTranscriptClient()
+        fake.generationProbe = { [weak s] in await MainActor.run { s?.transcriptActivation.current?.generation } }
+        self.fake = fake
+        s.searchClientOverride = { fake } // 首页由替身提供、之后都是 304：每次激活都经生产路径确认，不再手动确认也不直接注入 transcripts
         s.preferences = UserDefaults(suiteName: "palmhelm.qp.test")!
         s.device = try JSONDecoder().decode(DeviceInfo.self, from: Data(#"{"id":"mac-qp","name":"mac","paused":false,"permission":"control"}"#.utf8))
         s.link = .connected
@@ -71,12 +100,6 @@ final class QueueSemanticsParentHostTests: XCTestCase {
         s.stateOverride = { try JSONDecoder().decode(BridgeState.self, from: Data(json.utf8)) }
         s.selectedTarget = "t1"; s.selectedThread = "t1"
         await s.refresh()
-        var t = TranscriptThread(); t.status = .ok; t.sessionEpoch = "qp-e"
-        t.items = [
-            TranscriptItem(id: "qp-rec", role: "user", text: "记录里的消息 REC", t: 1_763_200_000_000, receipt: .init(commandKey: "REC", origin: "api", receiptState: "sent", eventKey: "REC")),
-            TranscriptItem(id: "qp-agent", role: "assistant", text: "好的，收到。", t: 1_763_200_060_000),
-        ]
-        s.transcripts["t1"] = t
         session = s
         inbound("REC", "started", seq: 1, extra: awaiting)
         inbound("other", "queued", seq: 3)
@@ -97,14 +120,22 @@ final class QueueSemanticsParentHostTests: XCTestCase {
         var keyWaited = 0.0
         while keyWaited < 2, !(NSApp.isActive && win.isKeyWindow) { await settle(0.25); keyWaited += 0.25 }
         try XCTSkipUnless(NSApp.isActive && win.isKeyWindow, "测试宿主没有前台焦点，窗口无法成为 key；请在有焦点的桌面会话中运行这组用例")
-        // 骨架门禁（transcriptSettled）：生产在首个应答到达时把 confirmedToken 设为当前激活（MacSession+ActiveTranscript:99）；
-        // 宿主里没有网络，这里等视图真正激活后做同一件事。不删 guard、不用遮罩；再等页面上真有内容才继续。
+        // 三步等待，每步超时立即带诊断失败（不再进入正文空等）：current 为 t1 → 已确认（settled）且页面有合成内容。
         var waited = 0.0
         while waited < 10, session.transcriptActivation.current?.targetId != "t1" { await settle(0.25); waited += 0.25 }
-        session.transcriptConfirmedToken = session.transcriptActivation.current
+        guard session.transcriptActivation.current?.targetId == "t1" else { throw fail("等待 current 变为 t1 超时") }
         waited = 0
         while waited < 10, !(session.transcriptSettled("t1") && texts().contains { $0.contains("合成 other") }) { await settle(0.25); waited += 0.25 }
+        guard session.transcriptSettled("t1"), texts().contains(where: { $0.contains("合成 other") }) else { throw fail("等待 settled 与页面内容超时") }
         XCTAssertTrue(session.transcriptSettled("t1"), "前置：骨架门禁已解除")
+    }
+
+    /// 超时诊断：current / confirmed 的代次、窗口与应用的焦点、遮挡、连接、替身调用次数与最近一次调用时的代次。
+    private func fail(_ what: String) -> QPSetupFailure {
+        let cur = session.transcriptActivation.current, conf = session.transcriptConfirmedToken
+        let d = "\(what)：current=\(cur.map { "\($0.targetId)#\($0.generation)" } ?? "nil") confirmed=\(conf.map { "\($0.targetId)#\($0.generation)" } ?? "nil") selectedThread=\(session.selectedThread ?? "nil") isKeyWindow=\(win.isKeyWindow) NSApp.isActive=\(NSApp.isActive) occlusionVisible=\(win.occlusionState.contains(.visible)) connectionEpoch=\(session.connectionEpoch) link=\(session.link) fakeCalls=\(fake.calls) fakeLastGeneration=\(fake.lastGeneration.map(String.init) ?? "nil")"
+        XCTFail(d)
+        return QPSetupFailure(description: d)
     }
     override func tearDown() async throws {
         session.stopStream()

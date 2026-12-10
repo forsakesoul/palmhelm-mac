@@ -30,6 +30,21 @@ private actor FakeActiveMac: SearchTranscriptClient {
     }
 }
 
+/// 第一次读取挂起，放行前不应答（#73 反控：过期应答不能确认新的激活代次）。
+private actor HangingFirstFetch: SearchTranscriptClient {
+    private(set) var calls = 0
+    private var gate: CheckedContinuation<Void, Never>?
+    func search(q: String, limit: Int) async throws -> SearchResponse { throw URLError(.notConnectedToInternet) }
+    func transcript(targetId: String, before: String?, limit: Int) async throws -> TranscriptPage { throw URLError(.notConnectedToInternet) }
+    func targetHistory(targetId: String, before: String?, limit: Int) async throws -> TargetHistoryPage { throw URLError(.notConnectedToInternet) }
+    func transcriptConditional(targetId: String, before: String?, limit: Int, ifNoneMatch: String?) async throws -> TranscriptFetch {
+        calls += 1
+        if calls == 1 { await withCheckedContinuation { gate = $0 } }
+        return .page(TranscriptPage(status: "ok", sessionEpoch: "e1", revision: "r1", items: [TranscriptItem(id: "i1", role: "user", text: "你好")], nextBefore: nil, hasMore: false, partial: false), etag: "\"e1\"")
+    }
+    func release() { gate?.resume(); gate = nil }
+}
+
 @MainActor
 final class ActiveTranscriptMacTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 10_000)
@@ -149,4 +164,24 @@ final class ActiveTranscriptMacTests: XCTestCase {
         XCTAssertTrue(s.transcriptExpansions.isEmpty)
         XCTAssertNil(s.activeTranscriptThread)
     }
+    // #73：A 的读取挂起时停用、再激活得到 B；A 的迟到应答不能确认 B（按发起读取的激活代次确认），B 自己完成后才 settled。
+    func testALateAnswerFromAnEarlierActivationNeverConfirmsTheNewOne() async {
+        let s = MacSession()
+        let fake = HangingFirstFetch()
+        s.searchClientOverride = { fake }
+        let a = s.transcriptActivation.activate("t1")
+        let first = Task { await s.activeTranscriptTick(a, now: t0) }
+        while await fake.calls < 1 { await Task.yield() }
+        s.transcriptActivation.deactivate()
+        let b = s.transcriptActivation.activate("t1")
+        XCTAssertNotEqual(a, b)
+        await fake.release()
+        await first.value
+        XCTAssertNotEqual(s.transcriptConfirmedToken, b, "the answer to A's read must not confirm B")
+        XCTAssertFalse(s.transcriptSettled("t1"))
+        await s.activeTranscriptTick(b, now: t0.addingTimeInterval(5))
+        XCTAssertEqual(s.transcriptConfirmedToken, b)
+        XCTAssertTrue(s.transcriptSettled("t1"))
+    }
+
 }
