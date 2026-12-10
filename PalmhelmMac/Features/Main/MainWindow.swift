@@ -237,6 +237,7 @@ private struct ThreadColumn: View {
     @State private var knownIds: Set<String> = []
     /// knownIds 所属的线程：挂载首帧 knownIds 尚未记录（为空）时不让整列淡入（#199）。
     @State private var knownFor: String?
+    @State private var mount = TranscriptMountPlan()
     private var mode: Int { session.threadMode }
     /// 头部必须显示的其它条件：派发 sheet / 说明 / 反馈、窗口被遮挡 / 最小化、终端页。
     private var chromeForce: Bool { threadIssueShown || revealNote != nil || revealing || !windowVisible || mode == 1 || ledger != nil || detailsShown || session.located.map { $0.threadId == threadId } == true }
@@ -268,95 +269,7 @@ private struct ThreadColumn: View {
                 } else {
                 ZStack(alignment: .top) { // 固定 viewport + 头部 overlay：进度只改头部的 offset / opacity，不改消息区尺寸与 inset
                 ScrollViewReader { proxy in
-                    ScrollView {
-                        // VStack（非懒加载）：LazyVStack 按估高声明内容高度，底部的行没被计入，最新回复滚不到（O1-336）。
-                        VStack(alignment: .leading, spacing: 10) {
-                            MacChromeSpacer(chrome: chrome) // 头部叶子的固定占位（高 H，不随进度变）
-                            if !session.transcriptShowsSkeleton(threadId) { // #199：骨架期间不构建消息行，点击当帧只布局骨架
-                                let rows = session.rows(for: threadId)
-                                let showingTranscript = session.transcripts[threadId]?.status == .ok
-                                if noneOnline {
-                                    Label("现在没有在线的 agent：在 Herdr 里打开或恢复一个 agent 窗格后会自动出现；离线目标以前的记录仍可翻看", systemImage: "moon.zzz")
-                                        .font(.callout).foregroundStyle(PalmhelmTheme.secondaryText).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                                }
-                                if rows.isEmpty, !showingTranscript, session.link == .connecting { EmptyView() } // 同步中的骨架改在视口 overlay 显示：不向滚动内容塞占位，也不叠空态
-                                else if rows.isEmpty, !showingTranscript { emptyState(target).frame(maxWidth: .infinity).padding(.top, 80) } // 正在显示会话记录时不叠旧空态（A1-121 F7）
-                                else if !noneOnline, let t = target, session.targetOnline(t.id) == false {
-                                    Label("这个 agent 现在不在线，消息暂时送不到；下面是以前的记录", systemImage: "moon.zzz").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
-                                }
-                                if session.located?.threadId == threadId, session.transcripts[threadId]?.pinnedHit != nil {
-                                    HStack(spacing: 8) {
-                                        Label("正在看搜索命中的记录", systemImage: "scope").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
-                                        Spacer(minLength: 0)
-                                        Button("回到最新") { chrome.reset(); Task { await session.returnToLatest(threadId) } }.controlSize(.small) // 显式回最新：先显示并作废旧恢复票据，再发异步请求
-                                    }
-                                    .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                                }
-                                if let t = session.transcripts[threadId], t.status == .ok, t.hasRowsBelowWindow || t.hasNewer, session.located?.threadId != threadId {
-                                    HStack(spacing: 8) {
-                                        Label("只显示较早的 \(TranscriptThread.renderLimit) 行，较新的记录已收起", systemImage: "list.bullet").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
-                                        Spacer(minLength: 0)
-                                        Button("回到最新") { chrome.reset(); Task { await session.jumpToLatestTranscript(threadId) } }.controlSize(.small)
-                                    }
-                                    .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                                }
-                                if let n = session.locateNote { Label(n.text, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
-                                if let t = session.transcripts[threadId], t.stale, t.status == .ok { // 临时失败：保留已核验内容，显示陈旧状态与重试
-                                    HStack(spacing: 8) {
-                                        Text("无法更新，显示的是上次内容").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
-                                        Spacer(minLength: 0)
-                                        if target != nil { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
-                                    }
-                                    .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                                }
-                                if let note = session.issueTaskRevealNote, session.issueTaskReveal?.targetId == threadId {
-                                    Text(note.text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.vertical, 4)
-                                }
-                                if let t = session.transcripts[threadId], t.status == .ok {
-                                    TranscriptTopMarker(thread: t) { loadOlderKeepingPosition(proxy, threadId) }
-                                    // owner 操作按发起位置（transcript 条目锚）渲染，原发送时间与位置不因结果到达而改变；一次投影，数据变化才重算。
-                                    let ownerPlacement = session.ownerPlacement(threadId: threadId, visibleItemIds: Set(t.visibleItems.map(\.id)))
-                                    ForEach(Array(t.visibleItems)) { item in let _ = MacRenderCounter.bump("row"); TranscriptItemRow(item: item, highlight: session.located?.highlight(for: threadId), agentWorking: session.targetWorking(threadId), linkedCommand: session.linkedCommand(item.receipt), status: session.recordStatus(item.receipt), folding: foldingFor(item, threadId: threadId, proxy: proxy)).id(item.id).palmhelmReveal().modifier(FadeInOnAppear(enabled: session.transcriptSettled(threadId) && knownFor == threadId && !knownIds.contains(item.id)))
-                                        ForEach(ownerPlacement.after[item.id] ?? []) { m in echoRow(m) } }
-                                    // 尾部一次投影（#89 片 B）：期限行 + 补行 + 本机回显按实际行集合去重；历史 / 定位窗为空。回显的显示规则在 MacSession.pendingEchoes。
-                                    let tail = session.threadTail(threadId: threadId)
-                                    ForEach(tail.commandRows) { c in RowView(row: .command(c)).id(c.key) }
-                                    ForEach(tail.echoes) { m in echoRow(m) } // 刚发、还没进记录的本机消息；面板 / 任务等操作的回执按 replyTo 跟在气泡下面（回执不在会话记录里）
-                                    // 本机操作记录（owner 操作如解除占用）：锚不在可见窗的旧操作，保留原发送时间，只在最新窗出现（片 A 的 ownerPlacement）。
-                                    if !ownerPlacement.local.isEmpty {
-                                        Text("本机操作记录（原发送时间）").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
-                                        ForEach(ownerPlacement.local) { m in echoRow(m) }
-                                    }
-                                    if session.commandWindow.truncated { // 窗口截断是 scope 级事实：不宣称本目标漏了几条
-                                        Text("当前只显示部分消息，可查看消息账本").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
-                                    }
-                                } else {
-                                    if let t = session.transcripts[threadId], t.status != .loading { TranscriptUnavailableCard(status: t.status, reason: t.unavailableReason) }
-                                    if target != nil, let t = session.transcripts[threadId], case .failed = t.status { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
-                                    ForEach(QueueCardCoverage.visible(rows, cardShown: { session.messageStatus(for: $0).card != nil })) { row in RowView(row: row, onRestore: restore, restoreEnabled: canEdit).id(row.id).palmhelmReveal() }
-                                }
-                            }
-                        Color.clear.frame(height: 1).id("bottom")
-                        }
-                        .padding(16)
-                        .palmhelmAnimation(session.rows(for: threadId).map(\.id), quick: true)
-                        // 骨架门禁与淡入状态挂在消息区 VStack 上（不在 ScrollView 修饰链里）：整条链过长会触发类型推断超时（#199）。
-                        .onChange(of: session.transcriptSettled(threadId)) { _, settled in if settled { markKnownItems(threadId) } }
-                        .onChange(of: session.transcriptShowsSkeleton(threadId)) { _, showing in if !showing { contentMounted(proxy, threadId) } }
-                    }
-                    .defaultScrollAnchor(.bottom) // 打开对话直接停在最新一条，不用手动滑到底
-                    .id(threadId) // 换线程重建滚动视图，锚点重新生效
-                    .overlay { // 骨架门禁：切换线程后直到当前激活的首个应答（或错误）到达才显示内容，不按计时；减弱动态效果时照样显示
-                        // 两个互斥条件各自沿原门禁与原文案（打开会话 / 首次同步），不并成新门禁；骨架是贴底气泡流，铺满有限视口，用 Mac 真实 120 / 12 / bubbleAgent 尺寸。
-                        if session.transcriptShowsSkeleton(threadId) {
-                            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在打开会话")).padding(16) }
-                        } else if session.rows(for: threadId).isEmpty, session.transcripts[threadId]?.status != .ok, session.link == .connecting {
-                            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在同步对话")).padding(16) }
-                        }
-                    }
-                    .safeAreaInset(edge: .bottom, spacing: 0) { let _ = MacRenderCounter.bump("footer"); footer(threadId, target: target, noneOnline: noneOnline) } // 底栏不占滚动内容，避免盖住最后一条（G）
-                    .trackScroll(stuck: $stuck, userScrolling: $userScrolling)
+                    threadScroll(threadId, target: target, proxy: proxy)
                     #if DEBUG
                     // 宿主无法点击 SwiftUI 按钮：测试经此入口调用与按钮相同的闭包；仅诊断打开时注册，滚动区离场 / 换线程即清，不留旧 scope 的动作
                     .onAppear { if MacDiagnostics.enabled { chrome.jumpToLatestForTest = jumpToLatestAction(proxy, threadId) } }
@@ -555,9 +468,150 @@ private struct ThreadColumn: View {
         }
     }
 
+    /// 滚动区主体（#202 拆出：ScrollView 的修饰链分两段，避免整条链超出类型推断时限）。
+    @ViewBuilder private func threadScroll(_ threadId: String, target: TargetSummary?, proxy: ScrollViewProxy) -> some View {
+    ScrollView {
+        // VStack（非懒加载）：LazyVStack 按估高声明内容高度，底部的行没被计入，最新回复滚不到（O1-336）。
+        VStack(alignment: .leading, spacing: 10) {
+            MacChromeSpacer(chrome: chrome) // 头部叶子的固定占位（高 H，不随进度变）
+            transcriptBody(threadId, target: target, proxy: proxy)
+        Color.clear.frame(height: 1).id("bottom").task(id: mountKey(threadId)) { await stageMount(proxy, threadId) } // 分帧挂载（#202）
+        }
+        .padding(16)
+        .palmhelmAnimation(session.rows(for: threadId).map(\.id), quick: true)
+        // 骨架门禁与淡入状态挂在消息区 VStack 上（不在 ScrollView 修饰链里）：整条链过长会触发类型推断超时（#199）。
+        .onChange(of: session.transcriptSettled(threadId)) { _, settled in if settled { markKnownItems(threadId) } }
+    }
+    .defaultScrollAnchor(.bottom) // 打开对话直接停在最新一条，不用手动滑到底
+    .id(threadId) // 换线程重建滚动视图，锚点重新生效
+    .overlay { threadStateOverlay(threadId) } // 骨架 / 首读无果重试 / 正在更新（#202）
+    .safeAreaInset(edge: .bottom, spacing: 0) { let _ = MacRenderCounter.bump("footer"); footer(threadId, target: target, noneOnline: noneOnline) } // 底栏不占滚动内容，避免盖住最后一条（G）
+    .trackScroll(stuck: $stuck, userScrolling: $userScrolling)
+    }
+
+    /// 消息区内容（#202 拆出：整条 ScrollView 修饰链再长会超出类型推断时限）。
+    @ViewBuilder private func transcriptBody(_ threadId: String, target: TargetSummary?, proxy: ScrollViewProxy) -> some View {
+        if !session.transcriptShowsSkeleton(threadId) { // #199：骨架期间不构建消息行，点击当帧只布局骨架
+            let rows = session.rows(for: threadId)
+            let showingTranscript = session.transcripts[threadId]?.status == .ok
+            if noneOnline {
+                Label("现在没有在线的 agent：在 Herdr 里打开或恢复一个 agent 窗格后会自动出现；离线目标以前的记录仍可翻看", systemImage: "moon.zzz")
+                    .font(.callout).foregroundStyle(PalmhelmTheme.secondaryText).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if rows.isEmpty, !showingTranscript, session.link == .connecting { EmptyView() } // 同步中的骨架改在视口 overlay 显示：不向滚动内容塞占位，也不叠空态
+            else if rows.isEmpty, !showingTranscript { emptyState(target).frame(maxWidth: .infinity).padding(.top, 80) } // 正在显示会话记录时不叠旧空态（A1-121 F7）
+            else if !noneOnline, let t = target, session.targetOnline(t.id) == false {
+                Label("这个 agent 现在不在线，消息暂时送不到；下面是以前的记录", systemImage: "moon.zzz").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+            }
+            if session.located?.threadId == threadId, session.transcripts[threadId]?.pinnedHit != nil {
+                HStack(spacing: 8) {
+                    Label("正在看搜索命中的记录", systemImage: "scope").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                    Spacer(minLength: 0)
+                    Button("回到最新") { chrome.reset(); Task { await session.returnToLatest(threadId) } }.controlSize(.small) // 显式回最新：先显示并作废旧恢复票据，再发异步请求
+                }
+                .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if let t = session.transcripts[threadId], t.status == .ok, t.hasRowsBelowWindow || t.hasNewer, session.located?.threadId != threadId {
+                HStack(spacing: 8) {
+                    Label("只显示较早的 \(TranscriptThread.renderLimit) 行，较新的记录已收起", systemImage: "list.bullet").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                    Spacer(minLength: 0)
+                    Button("回到最新") { chrome.reset(); Task { await session.jumpToLatestTranscript(threadId) } }.controlSize(.small)
+                }
+                .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if let n = session.locateNote { Label(n.text, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
+            if let t = session.transcripts[threadId], t.stale, t.status == .ok { // 临时失败：保留已核验内容，显示陈旧状态与重试
+                HStack(spacing: 8) {
+                    Text("无法更新，显示的是上次内容").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                    Spacer(minLength: 0)
+                    if target != nil { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
+                }
+                .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if let note = session.issueTaskRevealNote, session.issueTaskReveal?.targetId == threadId {
+                Text(note.text).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.vertical, 4)
+            }
+            if let t = session.transcripts[threadId], t.status == .ok {
+                if mount.isDone(for: threadId) { TranscriptTopMarker(thread: t) { loadOlderKeepingPosition(proxy, threadId) } }
+                // owner 操作按发起位置（transcript 条目锚）渲染，原发送时间与位置不因结果到达而改变；一次投影，数据变化才重算。
+                let ownerPlacement = session.ownerPlacement(threadId: threadId, visibleItemIds: Set(t.visibleItems.map(\.id)))
+                ForEach(mountedItems(t, threadId)) { item in itemRow(item, threadId, proxy)
+                    ForEach(ownerPlacement.after[item.id] ?? []) { m in echoRow(m) } }
+                // 尾部一次投影（#89 片 B）：期限行 + 补行 + 本机回显按实际行集合去重；历史 / 定位窗为空。回显的显示规则在 MacSession.pendingEchoes。
+                let tail = session.threadTail(threadId: threadId)
+                ForEach(tail.commandRows) { c in RowView(row: .command(c)).id(c.key) }
+                ForEach(tail.echoes) { m in echoRow(m) } // 刚发、还没进记录的本机消息；面板 / 任务等操作的回执按 replyTo 跟在气泡下面（回执不在会话记录里）
+                // 本机操作记录（owner 操作如解除占用）：锚不在可见窗的旧操作，保留原发送时间，只在最新窗出现（片 A 的 ownerPlacement）。
+                if !ownerPlacement.local.isEmpty {
+                    Text("本机操作记录（原发送时间）").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
+                    ForEach(ownerPlacement.local) { m in echoRow(m) }
+                }
+                if session.commandWindow.truncated { // 窗口截断是 scope 级事实：不宣称本目标漏了几条
+                    Text("当前只显示部分消息，可查看消息账本").font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
+                }
+            } else {
+                if let t = session.transcripts[threadId], t.status != .loading { TranscriptUnavailableCard(status: t.status, reason: t.unavailableReason) }
+                if target != nil, let t = session.transcripts[threadId], case .failed = t.status { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
+                ForEach(QueueCardCoverage.visible(rows, cardShown: { session.messageStatus(for: $0).card != nil })) { row in RowView(row: row, onRestore: restore, restoreEnabled: canEdit).id(row.id).palmhelmReveal() }
+            }
+        }
+    }
+
+    /// 视口 overlay（#202）：骨架门禁沿原文案；无缓存且首读超时 → 「还没读到会话记录」+ 重试；有缓存后台更新 → 左下角小字，不在滚动内容里。
+    @ViewBuilder private func threadStateOverlay(_ threadId: String) -> some View {
+        let state = session.transcriptContentState(threadId)
+        if state == .noContentRetry, !session.transcriptSettled(threadId) {
+            ZStack {
+                PalmhelmTheme.pageBackground
+                VStack(spacing: 10) {
+                    Text("还没读到会话记录").font(.callout).foregroundStyle(PalmhelmTheme.secondaryText)
+                    Button("重试") { Task { await session.retryTranscript(threadId) } }.controlSize(.small)
+                }
+            }
+        } else if session.transcriptShowsSkeleton(threadId) {
+            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在打开会话")).padding(16) }
+        } else if session.rows(for: threadId).isEmpty, session.transcripts[threadId]?.status != .ok, session.link == .connecting {
+            ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在同步对话")).padding(16) }
+        } else if state == .updating {
+            Text("正在更新").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                .padding(.horizontal, 8).padding(.vertical, 3).background(PalmhelmTheme.card2.opacity(0.85), in: Capsule())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(8).allowsHitTesting(false)
+        }
+    }
+
+    /// 一条会话记录行（含淡入判定）；拆出以免 ScrollView 修饰链整体超出类型推断时限（#199 / #202）。
+    @ViewBuilder private func itemRow(_ item: TranscriptItem, _ threadId: String, _ proxy: ScrollViewProxy) -> some View {
+        let _ = MacRenderCounter.bump("row")
+        let fade = TranscriptFade.enabled(settled: session.transcriptSettled(threadId), knownFor: knownFor, threadId: threadId, knownIds: knownIds, itemId: item.id)
+        TranscriptItemRow(item: item, highlight: session.located?.highlight(for: threadId), agentWorking: session.targetWorking(threadId), linkedCommand: session.linkedCommand(item.receipt), status: session.recordStatus(item.receipt), folding: foldingFor(item, threadId: threadId, proxy: proxy))
+            .id(item.id).palmhelmReveal().modifier(FadeInOnAppear(enabled: fade))
+    }
+
+    private func mountedItems(_ t: TranscriptThread, _ threadId: String) -> [TranscriptItem] { mount.rows(Array(t.visibleItems), for: threadId) }
+
+    /// 分帧挂载任务的键：换线程或内容就绪状态变化时重来。
+    private func mountKey(_ threadId: String) -> String {
+        "\(threadId)|\(session.transcripts[threadId]?.status == .ok && !session.transcriptShowsSkeleton(threadId))"
+    }
+
+    /// 点击当帧 0 行；让出一帧后挂最新 K 行，再每帧向上补 K 行直到全部挂上，最后补一次定位 / 贴底（#202 M3，取代原挂在骨架 onChange 上的 contentMounted）。
+    private func stageMount(_ proxy: ScrollViewProxy, _ threadId: String) async {
+        mount.begin(threadId)
+        guard session.transcripts[threadId]?.status == .ok, !session.transcriptShowsSkeleton(threadId) else { return }
+        await Task.yield()
+        while !Task.isCancelled {
+            if mount.advance(total: session.transcripts[threadId]?.visibleItems.count ?? 0) { break }
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+        guard !Task.isCancelled else { return }
+        MacRenderCounter.bump("mountDone") // 测试等待的明确完成信号
+        contentMounted(proxy, threadId)
+    }
+
     /// 骨架确认后：确认时已在界面上的块不淡入（#88 S4），之后新增的才淡入；knownFor 让挂载首帧不整列淡入（#199）。
     private func markKnownItems(_ threadId: String) {
-        knownIds = Set(session.transcripts[threadId]?.items.map(\.id) ?? [])
+        knownIds = Set(session.transcripts[threadId]?.items.map(\.id) ?? []) // 全部条目：分帧里后挂载的行也算已知，不淡入（#202 M4）
         knownFor = threadId
     }
 

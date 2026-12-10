@@ -2234,6 +2234,10 @@ final class MacSession {
     var transcriptLastUsed: [String: Int] = [:]
     var transcriptClock = 0
     var activeTranscriptTask: Task<Void, Never>?
+    /// 首读截止（#202 M1）：一次性任务，到期时当前激活仍未确认就把它的 token 写进 transcriptFirstReadExpired；随激活一起取消，不进 200ms 节拍。
+    @ObservationIgnored var firstReadTask: Task<Void, Never>?
+    var transcriptFirstReadExpired: TranscriptActivation.Token?
+    @ObservationIgnored var firstReadDeadline: Duration = .seconds(10)
     /// 长回复的按段展开状态，键为「线程|条目」；只在本次浏览内保留（停止激活即丢弃）。
     var transcriptExpansions: [String: TranscriptExpansion] = [:]
     /// 发送时还没有原生代次的本机发送：线程第一次取得代次即绑定到该发送（首次绑定语义，与 iOS 同一规则）。

@@ -9559,6 +9559,40 @@
         }
       }
     },
+    "正在更新": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在更新"
+          }
+        }
+      }
+    },
+    "还没读到会话记录": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read this conversation yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没读到会话记录"
+          }
+        }
+      }
+    },
     "无法确认审批钩子的归属，请重新读取状态或升级 Bridge。": {
       "extractionState": "extracted_with_value",
       "localizations": {
