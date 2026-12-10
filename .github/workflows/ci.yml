@@ -28,6 +28,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # 持续动画门禁（#296）：无限动画 / 逐帧时钟 / 亚秒周期必须注明 motion-ok: 何时停止。
+      - name: check motion
+        run: sh scripts/check-motion.sh
+
       # project.yml 把内置 Bridge 单文件当资源，且 xcodegen 会校验这些文件必须存在：
       # 顺序必须是 bundle-bridge.sh → xcodegen generate → xcodebuild。
       - name: bundle bridge
