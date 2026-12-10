@@ -30,19 +30,26 @@ struct SearchWindow: View {
             .padding(12)
             Divider()
             List {
-                Section("目标") {
-                    if targets.isEmpty { Text("没有匹配的目标").foregroundStyle(PalmhelmTheme.secondaryText) }
-                    ForEach(targets) { t in
-                        Button { session.openFromSearch(targetId: t.id); close(); openMain() } label: { targetRow(t) }.buttonStyle(.plain)
-                    }
+                listHeader("目标")
+                if targets.isEmpty { Text("没有匹配的目标").foregroundStyle(PalmhelmTheme.secondaryText) }
+                ForEach(targets) { t in
+                    Button { session.openFromSearch(targetId: t.id); close(); openMain() } label: { targetRow(t) }.buttonStyle(.plain)
                 }
-                Section("记录") { recordsSection }
+                listHeader("记录")
+                recordsSection
             }
+            .palmhelmListSurface()
         }.palmhelmPageBackground()
         .frame(width: 560, height: 520)
         .onAppear { focused = true }
         .onExitCommand { close() }
         .palmhelmDefaultButtons()
+    }
+
+    /// 不用 Section：macOS List 的 Section 头自带底色，纸感下盖不住；普通首行与页底同色。
+    private func listHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(PalmhelmTheme.secondaryText)
+            .listRowSeparator(.hidden).accessibilityAddTraits(.isHeader)
     }
 
     private func close() { dismissWindow(id: "search") }
@@ -73,7 +80,7 @@ struct SearchWindow: View {
                 Button { close(); Task { await session.openSearchHit(hit); openMain() } } label: { hitRow(hit) }.buttonStyle(.plain)
             }
         } else {
-            Text("输入至少 2 个字符，按回车搜索会话内容").foregroundStyle(PalmhelmTheme.secondaryText)
+            Text(SearchText.hint(for: text)).foregroundStyle(PalmhelmTheme.secondaryText)
         }
     }
 
@@ -91,5 +98,16 @@ struct SearchWindow: View {
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+extension SearchText {
+    /// 记录区的输入提示；判定与 normalizedQuery 同源（去首尾空白，UTF-16 计长，范围 queryUnits）。
+    static func hint(for raw: String) -> String {
+        let n = raw.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count
+        if n == 0 { return String(localized: "输入至少 2 个字符，按回车搜索会话内容") }
+        if n < queryUnits.lowerBound { return String(localized: "至少输入 2 个字符") }
+        if n > queryUnits.upperBound { return String(localized: "最多 128 个字符") }
+        return String(localized: "按回车搜索会话内容")
     }
 }

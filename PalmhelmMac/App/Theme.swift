@@ -258,6 +258,13 @@ extension View {
     }
 }
 
+extension View {
+    /// 独立 Window 的标题栏底：与主窗口同走 windowToolbar 背景偏好；分支只在叶子视图里，切主题不重置窗口内容状态。
+    func palmhelmWindowChrome() -> some View {
+        background(ToolbarTintProbe())
+    }
+}
+
 /// 工具栏底色：只有这个叶子视图随主题分支，切换主题时不重建窗口内容（toolbar 设置会从子视图向上生效）。
 struct ToolbarTintProbe: View {
     var body: some View {

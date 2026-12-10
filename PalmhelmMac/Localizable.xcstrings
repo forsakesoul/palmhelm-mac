@@ -15346,6 +15346,57 @@
         }
       }
     },
+    "至少输入 2 个字符": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type at least 2 characters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "至少输入 2 个字符"
+          }
+        }
+      }
+    },
+    "最多 128 个字符": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to 128 characters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 128 个字符"
+          }
+        }
+      }
+    },
+    "按回车搜索会话内容": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press return to search conversation content"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按回车搜索会话内容"
+          }
+        }
+      }
+    },
     "输入至少 2 个字符，按回车搜索会话内容": {
       "extractionState": "extracted_with_value",
       "localizations": {
