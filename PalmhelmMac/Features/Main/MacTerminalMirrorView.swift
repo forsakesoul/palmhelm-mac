@@ -62,6 +62,7 @@ struct MacTerminalMirrorView: View {
         let pitch = font.ascender - font.descender + font.leading
         return SkeletonLines(lineHeight: cap, label: String(localized: "正在读取画面"), fill: true, spacing: max(0, pitch - cap),
                              barColor: Color.white.opacity(0.16), shimmerColor: Color.white.opacity(0.10))
+            .pausesMotionWhenInactive()
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(red: 0.06, green: 0.07, blue: 0.08), in: RoundedRectangle(cornerRadius: 12))
