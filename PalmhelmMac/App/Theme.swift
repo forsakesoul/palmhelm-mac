@@ -476,20 +476,3 @@ private struct PalmhelmFormToggleStyle: ToggleStyle {
         }
     }
 }
-
-/// 窗口不是 key 时不挂载内容（占位保持布局）：失焦窗口不读取会话记录，Kit 骨架的流光 repeatForever 却会逐帧触发整窗布局，空耗 40%+ CPU（#296）。
-/// macOS 上 `accessibilityReduceMotion` 环境值只读，没法改写成真来让 Kit 停循环，所以只能卸载；回到 key 后重新挂载、流光重启。系统已开启减弱动态效果时 Kit 本就不循环，照常显示。
-struct PausesMotionWhenInactive: ViewModifier {
-    @Environment(\.controlActiveState) private var controlActive
-    @Environment(\.accessibilityReduceMotion) private var reduce
-
-    static func isMounted(system: Bool, controlActive: ControlActiveState) -> Bool { system || controlActive == .key }
-
-    func body(content: Content) -> some View {
-        if Self.isMounted(system: reduce, controlActive: controlActive) { content } else { Color.clear }
-    }
-}
-
-extension View {
-    func pausesMotionWhenInactive() -> some View { modifier(PausesMotionWhenInactive()) }
-}
