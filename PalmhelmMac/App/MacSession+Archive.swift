@@ -68,8 +68,12 @@ extension MacSession {
 
     /// 本机的整理证据：当前选中或当前路由的目标受保护。
     func archiveEvidence(_ targetId: String) -> ArchiveEvidence {
-        let protected = selectedTarget == targetId || selectedThread == targetId || state?.binding?.targetId == targetId
-        return ArchiveEvidence(online: archiveOnline(targetId), facts: archiveFacts(targetId), protected: protected)
+        ArchiveEvidence(online: archiveOnline(targetId), facts: archiveFacts(targetId), protected: isViewingProtected(targetId))
+    }
+
+    /// 「正在查看」保护的唯一口径（archiveEvidence 两处共用）。从最近关闭 / 已归档点开的目标不受保护（#304）。
+    func isViewingProtected(_ id: String) -> Bool {
+        id != openedFromArchive && (selectedTarget == id || selectedThread == id || state?.binding?.targetId == id)
     }
 
     /// 界面据此决定是否显示归档/删除：与 Kit 的判定同一口径。

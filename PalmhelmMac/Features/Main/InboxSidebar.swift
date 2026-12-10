@@ -349,7 +349,7 @@ struct ClosedSectionView: View {
     @State private var openTeams: Set<String> = []
 
     @ViewBuilder private func row(_ id: String) -> some View {
-        if let r = snap.rows[id] { TargetRowView(row: r).equatable() } else if let h = snap.historical[id] { HistoricalRowView(row: h).equatable() }
+        if let r = snap.rows[id] { TargetRowView(row: r, fromArchive: true).equatable() } else if let h = snap.historical[id] { HistoricalRowView(row: h, fromArchive: true).equatable() }
     }
 
     var body: some View {
@@ -391,17 +391,18 @@ struct TargetRowView: View, Equatable {
     @Environment(MacSession.self) private var session
     let row: RailRow
     @State private var confirmDelete = false
+    var fromArchive = false
     var subtitleOverride: String?
     var subtitleTint: Color?
 
-    nonisolated static func == (l: Self, r: Self) -> Bool { l.row == r.row && l.subtitleOverride == r.subtitleOverride && l.subtitleTint == r.subtitleTint }
+    nonisolated static func == (l: Self, r: Self) -> Bool { l.row == r.row && l.fromArchive == r.fromArchive && l.subtitleOverride == r.subtitleOverride && l.subtitleTint == r.subtitleTint }
 
     var body: some View {
         let _ = { RailProbe.rowBodies += 1 }()
         let r = row
         let kind = r.activity // 运行中标识只经 session 推导，与对话 chip、底部提示同一口径
         let thirdAt = { (now: Date) in subtitleOverride ?? r.reason ?? [(kind == .idle ? r.backgroundLabel : nil) ?? ThreadActivity.describe(kind: kind, since: r.workingSince, now: now), r.place.isEmpty ? nil : r.place, r.branch].compactMap { $0 }.joined(separator: " · ") }
-        Button { session.selectTarget(r.id) } label: {
+        Button { session.selectTarget(r.id, fromArchive: fromArchive) } label: {
             HStack(alignment: .top, spacing: 8) {
                 Text(r.badgeText).font(.system(size: 10, weight: .bold)).foregroundStyle(.white) // 角色色固定，字固定白
                     .frame(width: 28, height: 28).background(r.badgeRole != nil ? PalmhelmIdentityPalette.role(r.badgeRole) : Self.color(for: r.badgeColorSource), in: RoundedRectangle(cornerRadius: 8, style: .continuous))

@@ -306,7 +306,7 @@ private struct ThreadColumn: View {
                                     HStack(spacing: 8) {
                                         Text("无法更新，显示的是上次内容").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                                         Spacer(minLength: 0)
-                                        Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small)
+                                        if target != nil { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
                                     }
                                     .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
                                 }
@@ -333,7 +333,7 @@ private struct ThreadColumn: View {
                                     }
                                 } else {
                                     if let t = session.transcripts[threadId], t.status != .loading { TranscriptUnavailableCard(status: t.status, reason: t.unavailableReason) }
-                                    if let t = session.transcripts[threadId], case .failed = t.status { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
+                                    if target != nil, let t = session.transcripts[threadId], case .failed = t.status { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
                                     ForEach(QueueCardCoverage.visible(rows, cardShown: { session.messageStatus(for: $0).card != nil })) { row in RowView(row: row, onRestore: restore, restoreEnabled: canEdit).id(row.id).palmhelmReveal() }
                                 }
                             }
@@ -642,12 +642,17 @@ private struct ThreadColumn: View {
         }
     }
 
+    /// 历史会话没有 TargetSummary：用侧边栏行的标题（整理记录里的 title），没有再回落「对话」（#305）。
+    private func threadTitle(_ threadId: String, _ target: TargetSummary?) -> String {
+        target == nil ? (session.railSnapshot.historical[threadId]?.title ?? ThreadIdentity.conversationTitle(nil)) : ThreadIdentity.conversationTitle(target)
+    }
+
     /// 线程头部（#112 方案 A）= 常驻行 `threadTitleRow` + 可收起行 `threadHeader`。
     /// 常驻行：⋯ + 标题 + 局部「对话｜终端」切换，不随头部收起、不算进 H；标题在窄宽下先截断，⋯ 与切换不被挤掉。
     @ViewBuilder private func threadTitleRow(_ threadId: String, target: TargetSummary?, canShowTerminal: Bool) -> some View {
         HStack(spacing: 10) {
             threadMoreMenu(threadId, target: target).accessibilitySortPriority(1)
-            Text(ThreadIdentity.conversationTitle(target)).font(.title3.weight(.bold)).lineLimit(1).truncationMode(.middle)
+            Text(threadTitle(threadId, target)).font(.title3.weight(.bold)).lineLimit(1).truncationMode(.middle)
                 .accessibilityAddTraits(.isHeader).accessibilitySortPriority(3)
             Spacer(minLength: 12)
             if canShowTerminal {
@@ -693,7 +698,7 @@ private struct ThreadColumn: View {
             }, onCancel: { threadRenameShown = false }).palmhelmPageBackground().palmhelmDefaultButtons()
         }
         .onChange(of: session.connectionEpoch) { _, _ in threadIssueShown = false; threadRenameShown = false; threadRenameScope = nil } // 连接切换即关闭派发 sheet 与改名弹层
-        .sheet(item: $ledger) { scope in ThreadLedgerSheet(scope: scope, title: ThreadIdentity.conversationTitle(target), onClose: { ledger = nil }).environment(session).palmhelmPageBackground().palmhelmDefaultButtons() }
+        .sheet(item: $ledger) { scope in ThreadLedgerSheet(scope: scope, title: threadTitle(threadId, target), onClose: { ledger = nil }).environment(session).palmhelmPageBackground().palmhelmDefaultButtons() }
         .onChange(of: session.ledgerScope(threadId)) { _, now in if let l = ledger, l != now { ledger = nil } }
         #if DEBUG
         // 测试入口（仅 DEBUG）：与菜单“消息账本”按钮同一个动作。SwiftUI 菜单项只在真正弹出时才被填充，宿主里无法收束 NSMenu 跟踪。

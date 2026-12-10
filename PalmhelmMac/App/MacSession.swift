@@ -78,6 +78,8 @@ final class MacSession {
     static let legacySystemThread = "__system__"
     /// 目标栏选中的目标（nil = 还没选）；选中后线程默认落到它的会话记录。
     var selectedTarget: String?
+    /// 用户从「最近关闭 / 已归档」点开的目标（#304）：它本来就在那个分区，选中不施加「正在查看」保护，否则会被拉进主列表。换选其它目标即清掉。
+    var openedFromArchive: String?
     /// 历史会话整理（#97）：每台 Mac 本地，不同步；规则与分页都在 Kit（见 MacSession+Archive.swift）。
     var archive = ThreadArchiveStore(defaults: AppDefaults.standard)
     var archiveVersion = 0
@@ -226,13 +228,15 @@ final class MacSession {
     }
 
     /// 用户 / 入口选中一个目标：这本身就是一次新的导航意图（旧的待消费 thread / card 作废），并离开请求详情。
-    func selectTarget(_ id: String) {
+    func selectTarget(_ id: String, fromArchive: Bool = false) {
         beginNavigation()
         selectedRequest = nil
         applySelection(id)
+        openedFromArchive = fromArchive ? id : nil
     }
 
     private func applySelection(_ id: String) {
+        if openedFromArchive != id { openedFromArchive = nil }
         selectedTarget = id // 切换线程时的定位退出由 selectedThread 的 didSet 统一处理（A→B→A 不残留 pin）
         selectedThread = threads(for: id).first?.id
     }
