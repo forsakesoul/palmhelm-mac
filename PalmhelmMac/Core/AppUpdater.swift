@@ -12,13 +12,15 @@ final class AppUpdater {
     private(set) var automaticallyDownloadsUpdates = false
 
     @ObservationIgnored private let controller: SPUStandardUpdaterController?
+    /// Sparkle 对用户界面委托是弱引用：由本对象强持有（#330）。
+    @ObservationIgnored private let releaseNotesFilter = ReleaseNotesFilter()
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
 
     var isAvailable: Bool { controller != nil }
 
     init(enabled: Bool) {
         guard enabled else { controller = nil; return }
-        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: releaseNotesFilter)
         self.controller = controller
         let updater = controller.updater
         observations = [

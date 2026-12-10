@@ -39,9 +39,9 @@ APP_KEY="$(plist SUPublicEDKey)"
 case "$BUILD" in ''|*[!0-9]*) echo "构建号须为非空纯数字：$BUILD" >&2; exit 1 ;; esac
 case "$VER" in ''|*[!0-9.]*|.*|*.|*..*) echo "版本须为点分数字段：$VER" >&2; exit 1 ;; esac
 
-# 更新说明（#283）：两份 CHANGELOG 都要有本版一节，先于签名取，缺了就不往下走。
-NOTES_EN="$(changelog_section "$CHANGELOG_DIR/CHANGELOG.md" "$VER" "$BUILD")" || { echo "CHANGELOG.md 缺少 ## $VER ($BUILD) 一节、为空或含 ]]>" >&2; exit 1; }
-NOTES_ZH="$(changelog_section "$CHANGELOG_DIR/CHANGELOG.zh-CN.md" "$VER" "$BUILD")" || { echo "CHANGELOG.zh-CN.md 缺少 ## $VER ($BUILD) 一节、为空或含 ]]>" >&2; exit 1; }
+# 更新说明（#283，#330 跨版本累计）：本版起最多 10 节（带标题），末尾追加完整记录链接；两份 CHANGELOG 都要有本版一节，先于签名取，缺了就不往下走。
+NOTES_EN="$(changelog_sections "$CHANGELOG_DIR/CHANGELOG.md" "$VER" "$BUILD" 10)" || { echo "CHANGELOG.md 缺少 ## $VER ($BUILD) 一节、为空或含 ]]>" >&2; exit 1; }
+NOTES_ZH="$(changelog_sections "$CHANGELOG_DIR/CHANGELOG.zh-CN.md" "$VER" "$BUILD" 10)" || { echo "CHANGELOG.zh-CN.md 缺少 ## $VER ($BUILD) 一节、为空或含 ]]>" >&2; exit 1; }
 
 # 公钥自检：App 内的 SUPublicEDKey 必须是本机 account palmhelm 的公钥。
 KEY_NOW="$("$TOOLS/generate_keys" --account palmhelm -p)" || { echo "读取 palmhelm 公钥失败" >&2; exit 1; }
@@ -64,9 +64,13 @@ cat <<ITEM
   <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
   <description xml:lang="en" sparkle:format="markdown"><![CDATA[
 $NOTES_EN
+
+[Full changelog](https://github.com/forsakesoul/palmhelm/blob/main/CHANGELOG.md)
 ]]></description>
   <description xml:lang="zh-Hans" sparkle:format="markdown"><![CDATA[
 $NOTES_ZH
+
+[完整更新记录](https://github.com/forsakesoul/palmhelm/blob/main/CHANGELOG.zh-CN.md)
 ]]></description>
   <sparkle:fullReleaseNotesLink>https://github.com/forsakesoul/palmhelm/releases/tag/$TAG</sparkle:fullReleaseNotesLink>
   <enclosure url="https://github.com/forsakesoul/palmhelm/releases/download/$TAG/Palmhelm.dmg" length="$LEN" type="application/x-apple-diskimage" sparkle:edSignature="$SIG"/>

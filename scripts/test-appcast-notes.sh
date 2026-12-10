@@ -51,6 +51,23 @@ changelog_section "$T/onlyen/CHANGELOG.zh-CN.md" 1.0 166 >/dev/null 2>&1 && bad 
 mkdir "$T/onlyzh"; printf '## 1.0 (166)\n- zh\n' > "$T/onlyzh/CHANGELOG.zh-CN.md"
 changelog_section "$T/onlyzh/CHANGELOG.md" 1.0 166 >/dev/null 2>&1 && bad "缺英文应失败" || ok "缺英文：失败"
 
+# #330：changelog_sections——K 节带标题、不足 K 节到文件尾、缺失 / ]]> 失败
+printf '## 1.0 (3) · d\n\n- c\n\n## 1.0 (2)\n- b\n\n## 1.0 (1)\n- a\n\n## 0.9 (0)\n- z\n' > "$T/m.md"
+GOT="$(changelog_sections "$T/m.md" 1.0 3 2)"
+[ "$GOT" = "$(printf '## 1.0 (3) · d\n\n- c\n\n## 1.0 (2)\n- b')" ] && ok "sections：K=2 取两节、保留标题、停在第 3 个 ## 前" || bad "sections K=2：$GOT"
+GOT="$(changelog_sections "$T/m.md" 1.0 2 10)"
+[ "$GOT" = "$(printf '## 1.0 (2)\n- b\n\n## 1.0 (1)\n- a\n\n## 0.9 (0)\n- z')" ] && ok "sections：不足 K 节到文件尾" || bad "sections 不足 K：$GOT"
+GOT="$(changelog_sections "$T/m.md" 1.0 3 1)"
+[ "$GOT" = "$(printf '## 1.0 (3) · d\n\n- c')" ] && ok "sections：K=1 只取本版" || bad "sections K=1：$GOT"
+changelog_sections "$T/m.md" 1.0 99 10 >/dev/null 2>&1 && bad "sections 缺本版应失败" || ok "sections：本版缺失失败"
+changelog_sections "$T/empty.md" 1.0 171 10 >/dev/null 2>&1 && bad "sections 本版为空应失败" || ok "sections：本版为空失败"
+printf '## 1.0 (3)\n- c\n\n## 1.0 (2)\n- bad ]]> x\n' > "$T/c2.md"
+changelog_sections "$T/c2.md" 1.0 3 10 >/dev/null 2>&1 && bad "sections 后面节含 ]]> 应失败" || ok "sections：后面某节含 ]]> 失败"
+changelog_sections "$T/m.md" 1.0 3 0 >/dev/null 2>&1 && bad "K=0 应失败" || ok "sections：K 非正整数失败"
+# appcast-item.sh 末尾链接行（直接检查脚本模板，不需要 DMG 与签名工具）
+grep -q '^\[Full changelog\](https://github.com/forsakesoul/palmhelm/blob/main/CHANGELOG.md)$' "$D/appcast-item.sh" && grep -q '^\[完整更新记录\](https://github.com/forsakesoul/palmhelm/blob/main/CHANGELOG.zh-CN.md)$' "$D/appcast-item.sh" && ok "appcast-item.sh：两段末尾各有完整记录链接" || bad "完整记录链接缺失"
+grep -q 'changelog_sections .* 10' "$D/appcast-item.sh" && ok "appcast-item.sh：用 changelog_sections 取 10 节" || bad "appcast-item.sh 未用 changelog_sections"
+
 # 整个脚本：没有 --changelog 就是用法错误（退出 2），不会打印 item。
 OUT="$("$D/appcast-item.sh" /nonexistent.dmg 2>/dev/null)"; RC=$?
 [ "$RC" = 2 ] && [ -z "$OUT" ] && ok "appcast-item.sh 缺 --changelog：退出 2、无输出" || bad "缺 --changelog：rc=$RC"
