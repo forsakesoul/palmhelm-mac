@@ -73,6 +73,9 @@ final class TranscriptContentHeightTests: XCTestCase {
         // #199：骨架期间不构建消息行；模拟首个应答已确认（最近确认的线程是 t1 且 status 为 .ok 即不显示骨架），测试量的是确认后的真实内容。
         s.transcriptConfirmedToken = s.transcriptActivation.activate("t1")
         let settings = EngineSettings(defaults: UserDefaults(suiteName: "palmhelm.o337.settings")!)
+        MacDiagnostics.enabled = true // 渲染计数只在诊断打开时记；先取挂载完成计数的基线
+        defer { MacDiagnostics.enabled = false }
+        let mountDoneBefore = MacRenderCounter.value("mountDone")
         let hv = NSHostingView(rootView: MainWindow().environment(s).environment(BridgeEngine(settings: settings)).environment(settings).frame(width: 900, height: 620))
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
@@ -80,6 +83,10 @@ final class TranscriptContentHeightTests: XCTestCase {
         win.orderBack(nil)
         defer { win.orderOut(nil) }
         spin(1.5)
+        // #202：消息行分帧挂载（最新 10 行起，每帧补 10 行）。让出主 actor（分帧任务在 await 处才得以继续），等挂载完成信号（MacRenderCounter "mountDone"），上限 10 秒。
+        for _ in 0..<40 where MacRenderCounter.value("mountDone") == mountDoneBefore { try await Task.sleep(for: .milliseconds(250)) }
+        XCTAssertGreaterThan(MacRenderCounter.value("mountDone"), mountDoneBefore, "分帧挂载应在 10 秒内完成")
+        spin(0.5)
         let sv = try XCTUnwrap(scrollViews(hv).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) })
         let width = sv.contentView.bounds.width - 32
         // 窗口只渲染最近 renderLimit 行（O1-341）：声明高度要与窗口内的行一致

@@ -51,6 +51,8 @@ extension MacSession {
         if let id, id == activeTranscriptThread, activeTranscriptTask != nil { return } // 同一线程重复设置：不重启节拍
         activeTranscriptTask?.cancel()
         activeTranscriptTask = nil
+        firstReadTask?.cancel()
+        firstReadTask = nil
         transcriptCadence.cancel()
         activeTranscriptThread = nil
         transcriptExpansions = [:] // 展开状态只在本次浏览内保留
@@ -62,6 +64,7 @@ extension MacSession {
         activeTranscriptThread = id
         touchTranscript(id)
         enforceTranscriptMemoryCap()
+        armFirstReadDeadline(token)
         activeTranscriptTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -69,6 +72,24 @@ extension MacSession {
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
+    }
+
+    /// 武装一次性首读截止（#202 M1）：到期时 token 仍是当前激活且未确认才写 transcriptFirstReadExpired（只写一次状态）。
+    func armFirstReadDeadline(_ token: TranscriptActivation.Token) {
+        firstReadTask?.cancel()
+        if transcriptFirstReadExpired != nil { transcriptFirstReadExpired = nil } // 只在真有标记时写：不为同值触发观察
+        let deadline = firstReadDeadline
+        firstReadTask = Task { [weak self] in
+            try? await Task.sleep(for: deadline)
+            guard !Task.isCancelled, let self, transcriptActivation.accepts(token), transcriptConfirmedToken != token else { return }
+            transcriptFirstReadExpired = token
+        }
+    }
+
+    /// 无缓存时首读失败或超时后的「重试」：清到期标记并重新武装，再读一次最新页。
+    func retryTranscript(_ id: String) async {
+        if let token = transcriptActivation.current, token.targetId == id { armFirstReadDeadline(token) }
+        await loadTranscriptLatest(id)
     }
 
     /// 一次检查：有待补拉（dirty）时立即补一次；否则节拍到了才读取最新页。只有仍是发起时的激活才采纳结果。
@@ -91,8 +112,16 @@ extension MacSession {
         return transcriptConfirmedToken == current
     }
 
+    /// 视图按它渲染（#202 M2）。
+    func transcriptContentState(_ id: String) -> TranscriptPresentation.ContentState {
+        let t = transcripts[id]
+        let expired = transcriptFirstReadExpired != nil && transcriptFirstReadExpired == transcriptActivation.current && transcriptActivation.current?.targetId == id
+        return TranscriptPresentation.contentState(connected: link == .connected, settled: transcriptSettled(id), status: t?.status,
+                                                   hasContent: t?.items.isEmpty == false, stale: t?.stale == true, firstReadExpired: expired)
+    }
+
     /// 骨架是否盖住线程内容：最近一次确认的就是这个线程且已有内容时（失焦 / 非活跃 / 重新聚焦后新激活尚未确认），继续显示已有内容；
-    /// 切到别的线程（A→B，或 A→B→A）仍按 #88 S4 先显示骨架直到首个应答。transcriptSettled 的语义不变（淡入、knownIds、打字显现仍用它）。
+    /// 没有内存缓存（非 .ok）时才显示骨架直到首个应答；有缓存的线程（含 A→B→A 切回）先显示缓存并后台更新（#202）。transcriptSettled 的语义不变（淡入、knownIds、打字显现仍用它）。
     /// transcriptConfirmedToken 只在确认时被替换、不随停用清空，所以它的 targetId 就是“最近一次确认的线程”。
     func transcriptShowsSkeleton(_ id: String) -> Bool {
         TranscriptPresentation.showsSkeleton(targetId: id, connected: link == .connected, current: transcriptActivation.current, confirmed: transcriptConfirmedToken, status: transcripts[id]?.status)

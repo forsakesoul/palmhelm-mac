@@ -149,7 +149,6 @@ extension MacSession {
         // held（送达待确认等）只并入收件箱列表；上面的计数仍只数 pending
         snap.inbox = InboxModel.build(approvals: withHeld(pending), targets: state?.targets ?? [], pinned: { [self] in marks.marks(markKey($0)).pinned }, lastActivity: { facts.lastSeq[$0] ?? 0 })
         let currentTarget = state?.binding?.targetId
-        let routed = selectedRequest == nil
         for t in state?.targets ?? [] {
             let id = t.id
             let role = ThreadIdentity.role(t)
@@ -162,13 +161,13 @@ extension MacSession {
                 modelAccessibility: ModelText.accessibility(t, offline: link != .connected),
                 place: [t.location?.workspace, t.location?.tab].compactMap { $0 }.joined(separator: " › "),
                 branch: t.repo?.branch,
-                selected: routed && selectedTarget == id, current: currentTarget == id, pending: count,
+                selected: railSelected(id), current: currentTarget == id, pending: count,
                 activity: ThreadActivity.activity(online: link == .connected ? facts.targets[id]?.online : nil, status: ThreadIdentity.status(t), pending: count),
                 workingSince: workingSince[id], pinned: marks.marks(markKey(id)).pinned,
                 canArchive: canArchiveForDisplay(id, facts: facts), reason: placed.reasons[id], backgroundLabel: ThreadIdentity.backgroundStatusLabel(t), deleteMessage: deleteConfirmMessage)
         }
         for input in placed.main + placed.closed where input.target == nil {
-            snap.historical[input.key] = HistoricalRailRow(id: input.key, title: input.title, canArchive: canArchiveForDisplay(input.key, facts: facts), reason: placed.reasons[input.key], deleteMessage: deleteConfirmMessage, selected: routed && selectedTarget == input.key)
+            snap.historical[input.key] = HistoricalRailRow(id: input.key, title: input.title, canArchive: canArchiveForDisplay(input.key, facts: facts), reason: placed.reasons[input.key], deleteMessage: deleteConfirmMessage, selected: railSelected(input.key))
         }
         snap.archived = placed.archived
         return snap
@@ -188,6 +187,19 @@ extension MacSession {
         } onChange: { [weak self] in
             Task { @MainActor in self?.trackRail() }
         }
+        publishRail(next)
+    }
+
+    /// 侧栏行是否高亮（请求详情打开时线程列不选中任何行）。
+    func railSelected(_ id: String) -> Bool { selectedRequest == nil && selectedTarget == id }
+
+    /// 选中位变化时同帧改快照里的 selected（#202）：整份重建要等 trackRail 的 onChange 经 Task 回主 Actor，高亮会晚一帧，而线程列已切。
+    /// 不整份 buildRail：selectTarget(_, fromArchive:) 写 selectedTarget 时 openedFromArchive 尚未置位，整份构建会把它判成受保护而拉进主列表（#304）。
+    /// 这里只动 selected，不重排、不读 placement；视图更新中不得写 selectedTarget / selectedRequest（读取会记到该视图名下）。
+    func publishRailSelection() {
+        var next = railStore
+        for (id, var row) in next.rows { row.selected = railSelected(id); next.rows[id] = row }
+        for (id, var row) in next.historical { row.selected = railSelected(id); next.historical[id] = row }
         publishRail(next)
     }
 

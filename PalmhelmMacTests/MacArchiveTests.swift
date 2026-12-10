@@ -179,6 +179,20 @@ final class MacArchiveTests: XCTestCase {
         XCTAssertNil(s.openedFromArchive)
     }
 
+    // #202：从「最近关闭」点开时，同帧高亮只改 selected，不能因整份重建把它拉进主列表（#304 不回退）。
+    func testSelectionHighlightSameFrameKeepsAClosedRowInTheClosedSection() async throws {
+        let s = session()
+        try await feed(s, state(online: false, observation: obs(Self.t0), targets: "[]"))
+        let before = s.testRail
+        XCTAssertEqual(before.historical["A"]?.selected, false)
+        s.selectTarget("A", fromArchive: true)
+        let after = s.railSnapshot
+        XCTAssertEqual(after.historical["A"]?.selected, true, "highlighted in the click frame")
+        XCTAssertEqual(after.sections, before.sections, "only the selected bit changed: nothing moved between sections")
+        XCTAssertTrue(s.placeRail(facts: s.railFacts(pending: s.pendingApprovals)).closed.contains { $0.key == "A" })
+        XCTAssertFalse(s.onMain("A"))
+    }
+
     // #291 F2：Bridge 对已不在登记表的目标回 404，界面不能露出 "PalmhelmKit.BridgeError 错误 0"。
     func testTranscriptFailureTextExplains404AndDescribesOtherErrors() {
         XCTAssertEqual(MacSession.transcriptFailureText(BridgeError.http(status: 404)), "这个会话已不在 Bridge 的列表里，读不到会话记录")

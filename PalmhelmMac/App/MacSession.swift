@@ -77,7 +77,7 @@ final class MacSession {
     /// 旧系统线程的编号：线程本身已不存在，这个常量只用来识别并回落遗留的选择。
     static let legacySystemThread = "__system__"
     /// 目标栏选中的目标（nil = 还没选）；选中后线程默认落到它的会话记录。
-    var selectedTarget: String?
+    var selectedTarget: String? { didSet { if selectedTarget != oldValue { publishRailSelection() } } } // 不得在视图更新中写入：读取会记到该视图名下
     /// 用户从「最近关闭 / 已归档」点开的目标（#304）：它本来就在那个分区，选中不施加「正在查看」保护，否则会被拉进主列表。换选其它目标即清掉。
     var openedFromArchive: String?
     /// 历史会话整理（#97）：每台 Mac 本地，不同步；规则与分页都在 Kit（见 MacSession+Archive.swift）。
@@ -311,7 +311,7 @@ final class MacSession {
     /// 打不开时的说明（收件箱顶部显示，下一次导航 / 操作时清掉）。
     var navNotice: LText?
     /// 右侧工作区正在看的请求详情（提问 / 计划 / 长命令）；nil 是正常的线程工作区。
-    var selectedRequest: String?
+    var selectedRequest: String? { didSet { if selectedRequest != oldValue { publishRailSelection() } } }
     /// 请求详情当前是否有效：卡已处理 / 过期 / 撤回就回到线程工作区，不停在旧卡上。
     var activeRequest: ApprovalView? {
         _ = timeValidityVersion
@@ -2234,6 +2234,10 @@ final class MacSession {
     var transcriptLastUsed: [String: Int] = [:]
     var transcriptClock = 0
     var activeTranscriptTask: Task<Void, Never>?
+    /// 首读截止（#202 M1）：一次性任务，到期时当前激活仍未确认就把它的 token 写进 transcriptFirstReadExpired；随激活一起取消，不进 200ms 节拍。
+    @ObservationIgnored var firstReadTask: Task<Void, Never>?
+    var transcriptFirstReadExpired: TranscriptActivation.Token?
+    @ObservationIgnored var firstReadDeadline: Duration = .seconds(10)
     /// 长回复的按段展开状态，键为「线程|条目」；只在本次浏览内保留（停止激活即丢弃）。
     var transcriptExpansions: [String: TranscriptExpansion] = [:]
     /// 发送时还没有原生代次的本机发送：线程第一次取得代次即绑定到该发送（首次绑定语义，与 iOS 同一规则）。
