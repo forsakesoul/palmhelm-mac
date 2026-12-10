@@ -182,7 +182,7 @@ final class NativeSteerMacTests: XCTestCase {
         s.commands["n"] = try command("n", state: "queued")
         s.stateOverride = { try JSONDecoder().decode(BridgeState.self, from: Data(#"{"occupancy":"busy","targets":[{"id":"t1","projectName":"p","agentName":"design","status":"working","capabilities":{"steer":false,"nativeSteer":true}}],"commands":[{"key":"n","inboxSeq":1,"text":"插话","truncated":false,"origin":"api","state":"finished","reason":"native_delivered","lane":"use","targetId":"t1","directAgent":"design"}],"history":{"highWater":0,"items":[]}}"#.utf8)) }
         s.applyProgressForTest(key: "n", state: "finished", reason: nil)
-        for _ in 0..<100 where s.commands["n"]?.reason == nil { try await Task.sleep(for: .milliseconds(10)) }
+        await (try XCTUnwrap(s.nativeConfirmationTaskForTest("n"))).value
         XCTAssertEqual(s.commands["n"]?.reason, "native_delivered")
         let m = try XCTUnwrap(s.sent.last)
         XCTAssertEqual(s.outgoingStatus(m).phase, .nativeDelivered)
@@ -200,7 +200,7 @@ final class NativeSteerMacTests: XCTestCase {
             return try JSONDecoder().decode(BridgeState.self, from: Data(Self.deliveredSnapshot(key: "confirm").utf8))
         }
         s.applyProgressForTest(key: "confirm", state: "finished", reason: nil)
-        for _ in 0..<100 where s.commands["confirm"]?.reason == nil { try await Task.sleep(for: .milliseconds(5)) }
+        await (try XCTUnwrap(s.nativeConfirmationTaskForTest("confirm"))).value
         XCTAssertEqual(s.commands["confirm"]?.reason, "native_delivered")
         XCTAssertEqual(reads.value, 2, "503 之后只再读一次就拿到权威结果")
     }
@@ -213,11 +213,12 @@ final class NativeSteerMacTests: XCTestCase {
         s.nativeConfirmDelay = { _ in .milliseconds(1) }
         s.stateOverride = { reads.bump(); throw BridgeError.http(status: 503) }
         for _ in 0..<10 { s.applyProgressForTest(key: "confirm", state: "finished", reason: nil) }
-        try await Task.sleep(for: .milliseconds(120))
-        XCTAssertEqual(reads.value, 3)
+        // 等确认任务结束作为“读取完成”的信号（固定时长的 sleep 在主线程被占住时会先于任务的退避恢复，#74）。
+        await (try XCTUnwrap(s.nativeConfirmationTaskForTest("confirm"))).value
+        XCTAssertEqual(reads.value, 3, "10 次 progress 只读到 attempts 上限：reads=\(reads.value)")
         s.applyProgressForTest(key: "confirm", state: "finished", reason: nil)
-        try await Task.sleep(for: .milliseconds(30))
-        XCTAssertEqual(reads.value, 3, "上限用尽后再来的 progress 不再读取")
+        XCTAssertNil(s.nativeConfirmationTaskForTest("confirm"), "上限用尽后不再安排新任务")
+        XCTAssertEqual(reads.value, 3, "上限用尽后再来的 progress 不再读取：reads=\(reads.value)")
     }
 
     /// H3-2：补拉等待期间换了代次（忘记配对 / 换连接）：不再读取，也不把结果写进新一代。
@@ -228,9 +229,11 @@ final class NativeSteerMacTests: XCTestCase {
         s.nativeConfirmDelay = { _ in .milliseconds(30) }
         s.stateOverride = { reads.bump(); return try JSONDecoder().decode(BridgeState.self, from: Data(Self.deliveredSnapshot(key: "confirm").utf8)) }
         s.applyProgressForTest(key: "confirm", state: "finished", reason: nil)
+        let task = try XCTUnwrap(s.nativeConfirmationTaskForTest("confirm"))
         s.stopStream()
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(reads.value, 0)
+        XCTAssertNil(s.nativeConfirmationTaskForTest("confirm"), "换代后任务登记已清空")
+        await task.value
+        XCTAssertEqual(reads.value, 0, "换代后不再读取：reads=\(reads.value)")
     }
 
     /// H3-2：读取在途时换了代次：旧读取的结果不写入新一代。
@@ -245,9 +248,10 @@ final class NativeSteerMacTests: XCTestCase {
             return try JSONDecoder().decode(BridgeState.self, from: Data(Self.deliveredSnapshot(key: "confirm").utf8))
         }
         s.applyProgressForTest(key: "confirm", state: "finished", reason: nil)
+        let task = try XCTUnwrap(s.nativeConfirmationTaskForTest("confirm"))
         for _ in 0..<50 where reads.value == 0 { try await Task.sleep(for: .milliseconds(2)) }
         s.stopStream()
-        try await Task.sleep(for: .milliseconds(100))
+        await task.value
         XCTAssertEqual(reads.value, 1)
         XCTAssertNil(s.commands["confirm"]?.reason)
     }
