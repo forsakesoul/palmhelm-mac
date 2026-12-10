@@ -58,7 +58,7 @@ final class MacRailListTests: XCTestCase {
     }
 
     private func approval(_ id: String, target: String, exact: Bool = true) -> ApprovalView {
-        var a = ApprovalView(id: id, status: "pending", targetLabel: target.replacingOccurrences(of: "t", with: "p"), attribution: exact ? "exact" : "candidate", toolName: "Bash", summary: "x", createdT: Self.t0, expiresT: Int(Date().timeIntervalSince1970 * 1000) + 3_600_000)
+        var a = ApprovalView(id: id, status: "pending", targetLabel: target.replacingOccurrences(of: "t", with: "p"), attribution: exact ? "exact" : "candidate", toolName: "Bash", summary: "x", createdT: Self.t0, expiresT: Self.t0 + 3_600_000)
         if exact { a.targetId = target }
         return a
     }
@@ -240,6 +240,21 @@ final class MacRailListTests: XCTestCase {
 
     // MARK: D 真实 NSHostingView：空间与收件箱侧栏
 
+    /// 失败消息用的现场：按行 id 的重建增量前 3、主题家族、Locale 覆盖、窗口数。
+    private func rebuildReport(since base: [String: Int]) -> String {
+        let top = RailProbe.rowBodiesById.compactMap { k, v -> (String, Int)? in let d = v - (base[k] ?? 0); return d > 0 ? (k, d) : nil }.sorted { $0.1 > $1.1 }.prefix(3).map { "\($0.0)×\($0.1)" }.joined(separator: ",")
+        return "重建行前3[\(top)] 主题=\(PalmhelmThemeStore.shared.family) Locale覆盖=\(UserDefaults.standard.object(forKey: "AppleLanguages") ?? "nil") NSApp.windows=\(NSApp.windows.count)"
+    }
+
+    /// 两份快照的首个不等行与字段（只在 publishes 增加时用）。
+    private func firstSnapshotDiff(_ a: RailSnapshot, _ b: RailSnapshot) -> String {
+        for id in Set(a.rows.keys).union(b.rows.keys).sorted() {
+            guard let x = a.rows[id], let y = b.rows[id] else { return "行 \(id) 只在一侧存在" }
+            if x != y { for (l, v) in Mirror(reflecting: x).children { if let r = Mirror(reflecting: y).children.first(where: { $0.label == l }), "\(v)" != "\(r.value)" { return "行 \(id) 字段 \(l ?? "?")：\(v) → \(r.value)" } } }
+        }
+        return a == b ? "无差异" : "rows 相同，其余部分不等"
+    }
+
     private func mount(_ s: MacSession) -> (NSWindow, NSHostingView<AnyView>) {
         let defaults = UserDefaults(suiteName: "RailHost.\(UUID().uuidString)")!
         let settings = EngineSettings(defaults: defaults, secretsReady: true)
@@ -267,20 +282,27 @@ final class MacRailListTests: XCTestCase {
         await pump(host, 0.4)
         XCTAssertGreaterThanOrEqual(RailProbe.rowBodies, 5, "\(lens)：侧栏渲染了行：\(RailProbe.rowBodies)")
 
-        // 正控：选中一个目标 → 真实的行重建（宿主确实会更新）
+        // 正控：选中一个目标 → 只有旧选中行与新选中行重建（按行 id 断言）
+        let oldSel = s.railSnapshot.rows.values.first(where: { $0.selected })?.id
         let before = RailProbe.rowBodies
+        let byId0 = RailProbe.rowBodiesById
         let pick = lens == .spaces ? (s.railSnapshot.sections.first?.keys.first ?? "t0") : "t1"
         s.selectTarget(pick)
         for _ in 0..<10 where RailProbe.rowBodies == before { await pump(host, 0.2) }
         XCTAssertGreaterThan(RailProbe.rowBodies, before, "\(lens)：正控——宿主的行会更新")
-        XCTAssertLessThanOrEqual(RailProbe.rowBodies - before, 4, "只重建变化的行：\(RailProbe.rowBodies - before)")
         await pump(host, 0.3)
+        let rebuilt = Set(RailProbe.rowBodiesById.filter { $0.value > (byId0[$0.key] ?? 0) }.keys)
+        XCTAssertTrue(rebuilt.isSubset(of: Set([pick, oldSel].compactMap { $0 })), "\(lens)：只重建旧/新选中行（旧 \(oldSel ?? "无") 新 \(pick)），实际 \(rebuilt.sorted())；\(rebuildReport(since: byId0))")
 
         // 负控：20 个仅 observation.t 的帧
         let baseline = RailProbe.rowBodies
-        for i in 1...20 { frame(s, state(30, working: working, obsT: Self.t0 + i * 5_000)); await pump(host, 0.03) }
+        let byId1 = RailProbe.rowBodiesById
+        let pubs0 = s.railProbe.publishes
+        let snap0 = s.railSnapshot
+        for i in 1...20 { frame(s, state(30, working: working, obsT: Self.t0 + 100_000 + i * 5_000)); await pump(host, 0.03) }
         await pump(host, 0.3)
-        XCTAssertEqual(RailProbe.rowBodies, baseline, "\(lens)：20 帧后行重建 0（\(RailProbe.rowBodies - baseline)）")
+        let dPub = s.railProbe.publishes - pubs0
+        XCTAssertEqual(RailProbe.rowBodies, baseline, "\(lens)：20 帧后行重建 0（\(RailProbe.rowBodies - baseline)）；publishes 增量 \(dPub)\(dPub > 0 ? "，首个不等：" + firstSnapshotDiff(snap0, s.railSnapshot) : "（快照未变，重建来自依赖）")；\(rebuildReport(since: byId1))")
     }
 
     func testHostedSpacesSidebarRowsDoNotRebuildOnObservationOnlyFrames() async throws {
@@ -530,9 +552,10 @@ final class MacRailListTests: XCTestCase {
         func quietFrames(_ label: String) async {
             await spin(0.4)
             let baseline = RailProbe.rowBodies
-            for i in 1...20 { frame(s, state(12, working: [1, 2], obsT: Self.t0 + 100_000 * (label.hashValue == 0 ? 1 : 1) + i * 5_000 + Int(Date().timeIntervalSince1970) % 1000)); await spin(0.03) }
+            let byId = RailProbe.rowBodiesById
+            for i in 1...20 { frame(s, state(12, working: [1, 2], obsT: Self.t0 + 100_000 + i * 5_000)); await spin(0.03) }
             await spin(0.3)
-            XCTAssertEqual(RailProbe.rowBodies, baseline, "\(label)：20 个仅 observation.t 的帧后行重建 0（\(RailProbe.rowBodies - baseline)）")
+            XCTAssertEqual(RailProbe.rowBodies, baseline, "\(label)：20 个仅 observation.t 的帧后行重建 0（\(RailProbe.rowBodies - baseline)）；\(rebuildReport(since: byId))")
         }
 
         await spin(1.5)

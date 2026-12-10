@@ -398,7 +398,7 @@ struct TargetRowView: View, Equatable {
     nonisolated static func == (l: Self, r: Self) -> Bool { l.row == r.row && l.fromArchive == r.fromArchive && l.subtitleOverride == r.subtitleOverride && l.subtitleTint == r.subtitleTint }
 
     var body: some View {
-        let _ = { RailProbe.rowBodies += 1 }()
+        let _ = { RailProbe.rowBodies += 1; RailProbe.rowBodiesById[row.id, default: 0] += 1; if RailProbe.printChanges { Self._printChanges() } }()
         let r = row
         let kind = r.activity // 运行中标识只经 session 推导，与对话 chip、底部提示同一口径
         let thirdAt = { (now: Date) in subtitleOverride ?? r.reason ?? [(kind == .idle ? r.backgroundLabel : nil) ?? ThreadActivity.describe(kind: kind, since: r.workingSince, now: now), r.place.isEmpty ? nil : r.place, r.branch].compactMap { $0 }.joined(separator: " · ") }

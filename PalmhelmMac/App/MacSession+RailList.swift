@@ -64,6 +64,10 @@ final class RailProbe {
     static var rowBodies = 0
     static var bellBodies = 0
     static var alertsBodies = 0
+    /// 按行 id 的重建次数，只供测试失败消息定位是哪几行在重建。
+    static var rowBodiesById: [String: Int] = [:]
+    /// 诊断开关（环境变量 PALMHELM_RAIL_PRINT_CHANGES=1）：行 body 里调 _printChanges，区分“值变了”与“依赖变了”。
+    static let printChanges = ProcessInfo.processInfo.environment["PALMHELM_RAIL_PRINT_CHANGES"] == "1"
     var builds = 0
     var publishes = 0
     /// pendingApprovals getter 被读取的次数：目录构建内不应随行数增长。
