@@ -26,8 +26,19 @@ final class PalmhelmThemeStore {
     /// 应用外观的落点：生产里是 NSApp.appearance，测试可替换。
     var applyAppearance: (NSAppearance?) -> Void = { NSApp?.appearance = $0 }
 
-    /// 程序坞图标的落点：纸感换成纸感图标，其余家族设为 nil 恢复安装包图标。只换运行期的程序坞；Finder、启动台、通知仍是安装包图标。
-    var applyDockIcon: (PalmhelmThemeFamily) -> Void = { NSApp?.applicationIconImage = $0 == .paper ? NSImage(named: "PaperDockIcon") : nil }
+    /// 各家族的程序坞图标名；清蓝就是安装包图标（AppIcon），返回 nil。
+    static func dockIconName(for family: PalmhelmThemeFamily) -> String? {
+        switch family {
+        case .clearBlue: nil
+        case .deepSea: "DeepSeaDockIcon"
+        case .warmOrange: "WarmOrangeDockIcon"
+        case .qoderGreen: "QoderGreenDockIcon"
+        case .paper: "PaperDockIcon"
+        }
+    }
+
+    /// 程序坞图标的落点：按家族换图，清蓝设为 nil 恢复安装包图标。只换运行期的程序坞；Finder、启动台、通知仍是安装包图标。
+    var applyDockIcon: (PalmhelmThemeFamily) -> Void = { NSApp?.applicationIconImage = PalmhelmThemeStore.dockIconName(for: $0).flatMap { NSImage(named: $0) } }
 
     var family: PalmhelmThemeFamily {
         didSet {
@@ -200,7 +211,7 @@ struct StatusDot: View {
     }
 }
 
-/// 应用图标（与程序坞同一张：默认 AppIcon，纸感时是运行期换上的 PaperDockIcon）：主窗口品牌位、配对窗口、关于页共用。
+/// 应用图标（与程序坞同一张：清蓝是安装包 AppIcon，其余家族是运行期换上的 *DockIcon）：主窗口品牌位、配对窗口、关于页共用。
 struct PalmhelmAppIcon: View {
     var size: CGFloat = 22
     var body: some View {
