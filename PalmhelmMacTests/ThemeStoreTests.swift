@@ -59,6 +59,14 @@ final class ThemeStoreTests: XCTestCase {
         XCTAssertEqual(applied, [.paper, .deepSea])
     }
 
+    func testDockIconNamePerFamily() {
+        XCTAssertNil(PalmhelmThemeStore.dockIconName(for: .clearBlue), "清蓝 = 安装包图标")
+        let names = PalmhelmThemeFamily.allCases.compactMap { PalmhelmThemeStore.dockIconName(for: $0) }
+        XCTAssertEqual(names.count, 4)
+        XCTAssertEqual(Set(names).count, 4)
+        for n in names { XCTAssertNotNil(NSImage(named: n), "\(n) 资源缺失会静默回到安装包图标") }
+    }
+
     func testObservationFiresOnFamilyChangeWithoutRebuild() {
         let (s, _, suite) = store()
         defer { UserDefaults().removePersistentDomain(forName: suite) }
