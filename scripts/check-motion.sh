@@ -4,7 +4,7 @@
 # 纯注释行不算命中；测试目录不扫。用法：sh scripts/check-motion.sh
 set -eu
 cd "$(git rev-parse --show-toplevel)"
-PATTERN='repeatForever|TimelineView\(\.animation|phaseAnimator|keyframeAnimator|CADisplayLink|\.periodic\(from:[^)]*by: *0?\.[0-9]'
+PATTERN='repeatForever|TimelineView\(\.animation|phaseAnimator|keyframeAnimator|CADisplayLink|\.periodic\(from:[^)]*by: *0?\.[0-9]|PalmhelmMotion\.shimmer'
 export PATTERN
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
