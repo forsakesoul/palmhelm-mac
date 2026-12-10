@@ -258,6 +258,37 @@ extension View {
     }
 }
 
+extension View {
+    /// 独立 Window（无 toolbar，ToolbarTintProbe 不生效）的标题栏与窗口底：纸感用页底，其余家族恢复系统默认。
+    func palmhelmWindowChrome() -> some View {
+        background(ThemedWindowChrome())
+    }
+}
+
+/// 只有这个叶子视图随主题分支：切主题时在原窗口上改色，不重建内容。
+private struct ThemedWindowChrome: View {
+    var body: some View {
+        let tokens = PalmhelmThemeStore.shared.tokens
+        WindowChromeSetter(color: tokens.components == nil ? nil : NSColor(tokens.pageBackground))
+    }
+}
+
+private struct WindowChromeSetter: NSViewRepresentable {
+    let color: NSColor?
+    func makeNSView(context: Context) -> ChromeView { ChromeView() }
+    func updateNSView(_ view: ChromeView, context: Context) { view.color = color; view.apply() }
+
+    final class ChromeView: NSView {
+        var color: NSColor?
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); apply() }
+        func apply() {
+            guard let window else { return }
+            window.titlebarAppearsTransparent = color != nil
+            window.backgroundColor = color ?? .windowBackgroundColor
+        }
+    }
+}
+
 /// 工具栏底色：只有这个叶子视图随主题分支，切换主题时不重建窗口内容（toolbar 设置会从子视图向上生效）。
 struct ToolbarTintProbe: View {
     var body: some View {

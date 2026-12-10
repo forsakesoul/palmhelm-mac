@@ -29,6 +29,7 @@ struct PalmhelmMacApp: App {
 
         Window(String(localized: "已归档会话"), id: "archived") {
             ArchivedThreadsWindow()
+                .palmhelmWindowChrome()
                 .environment(delegate.session)
                 .displayLanguage()
         }
@@ -37,6 +38,7 @@ struct PalmhelmMacApp: App {
 
         Window(String(localized: "搜索会话"), id: "search") {
             SearchWindow()
+                .palmhelmWindowChrome()
                 .environment(delegate.session)
                 .displayLanguage()
         }
@@ -45,6 +47,7 @@ struct PalmhelmMacApp: App {
 
         Window(String(localized: "远程 Mac 连接"), id: "remoteMacLink") {
             RemoteMacLinkWindow()
+                .palmhelmWindowChrome()
                 .environment(delegate.engine)
                 .environment(delegate.settings)
                 .displayLanguage()
@@ -54,6 +57,7 @@ struct PalmhelmMacApp: App {
 
         Window(String(localized: "配对新设备"), id: "pairing") {
             PairingWindow()
+                .palmhelmWindowChrome()
                 .environment(delegate.session)
                 .environment(delegate.engine)
                 .environment(delegate.settings)

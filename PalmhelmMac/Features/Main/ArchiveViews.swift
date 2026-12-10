@@ -69,6 +69,7 @@ struct ArchivedThreadsWindow: View {
                     }
                 }
             }
+            .palmhelmListSurface()
             .frame(minWidth: 220, idealWidth: 260)
             Group {
                 if let id = selected, let a = archived.first(where: { $0.id == id }) {
