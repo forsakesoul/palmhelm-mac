@@ -162,6 +162,23 @@ final class MacArchiveTests: XCTestCase {
         XCTAssertEqual(s.selectedTarget, "B", "a deleted history row falls back to the default target")
     }
 
+    // #304：从「最近关闭」点开的历史行仍留在那个分区并高亮；主列表里正在看的行关闭后仍受保护（原行为不回归）。
+    func testRowOpenedFromRecentlyClosedStaysThereButMainRowStaysProtected() async throws {
+        let s = session()
+        try await feed(s, state(online: false, observation: obs(Self.t0), targets: "[]"))
+        func placed() -> RailPlacement { s.placeRail(facts: s.railFacts(pending: s.pendingApprovals)) }
+        XCTAssertTrue(placed().closed.contains { $0.key == "A" })
+        s.selectTarget("A", fromArchive: true)
+        XCTAssertTrue(placed().closed.contains { $0.key == "A" }, "opened from the closed section: not pulled into the main list")
+        XCTAssertFalse(placed().main.contains { $0.key == "A" })
+        XCTAssertEqual(s.buildRail().historical["A"]?.selected, true)
+        s.selectTarget("A") // 从主列表入口选中同一目标：保护生效，留在主列表
+        XCTAssertTrue(placed().main.contains { $0.key == "A" })
+        s.selectTarget("A", fromArchive: true)
+        s.selectTarget("other")
+        XCTAssertNil(s.openedFromArchive)
+    }
+
     // #291 F2：Bridge 对已不在登记表的目标回 404，界面不能露出 "PalmhelmKit.BridgeError 错误 0"。
     func testTranscriptFailureTextExplains404AndDescribesOtherErrors() {
         XCTAssertEqual(MacSession.transcriptFailureText(BridgeError.http(status: 404)), "这个会话已不在 Bridge 的列表里，读不到会话记录")

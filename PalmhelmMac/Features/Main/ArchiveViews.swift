@@ -9,20 +9,23 @@ import PalmhelmKit
 struct HistoricalRowView: View, Equatable {
     @Environment(MacSession.self) private var session
     let row: HistoricalRailRow
+    var fromArchive = false
     @State private var confirmDelete = false
 
-    nonisolated static func == (l: Self, r: Self) -> Bool { l.row == r.row }
+    nonisolated static func == (l: Self, r: Self) -> Bool { l.row == r.row && l.fromArchive == r.fromArchive }
 
     var body: some View {
         let _ = { RailProbe.rowBodies += 1 }()
         let id = row.id, title = row.title
-        Button { session.selectTarget(id) } label: {
+        Button { session.selectTarget(id, fromArchive: fromArchive) } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                 Text(row.reason ?? String(localized: "历史 · 不在线")).font(.caption2).foregroundStyle(PalmhelmTheme.secondaryText)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(row.selected ? PalmhelmTheme.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(SelectedRowFrame(selected: row.selected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).padding(.horizontal, 6)

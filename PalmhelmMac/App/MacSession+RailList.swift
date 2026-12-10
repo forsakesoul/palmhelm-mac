@@ -44,6 +44,7 @@ struct HistoricalRailRow: Equatable, Identifiable {
     var reason: String? = nil
     /// 删除确认的说明随模式变化；放在展示值里，行视图不必读 session 状态（否则每个 targets 帧都会让行重建）。
     var deleteMessage = ""
+    var selected = false
 }
 
 struct RailSnapshot: Equatable {
@@ -119,8 +120,7 @@ extension MacSession {
             if let t = f.targets[id] { return t.online }
             return s.observation?.complete == true ? false : nil
         }()
-        let protected = selectedTarget == id || selectedThread == id || state?.binding?.targetId == id
-        return ArchiveEvidence(online: online, facts: archiveWork(id, facts: f), protected: protected)
+        return ArchiveEvidence(online: online, facts: archiveWork(id, facts: f), protected: isViewingProtected(id))
     }
 
     func archiveWork(_ id: String, facts f: RailFacts) -> ArchiveWorkFacts {
@@ -168,7 +168,7 @@ extension MacSession {
                 canArchive: canArchiveForDisplay(id, facts: facts), reason: placed.reasons[id], backgroundLabel: ThreadIdentity.backgroundStatusLabel(t), deleteMessage: deleteConfirmMessage)
         }
         for input in placed.main + placed.closed where input.target == nil {
-            snap.historical[input.key] = HistoricalRailRow(id: input.key, title: input.title, canArchive: canArchiveForDisplay(input.key, facts: facts), reason: placed.reasons[input.key], deleteMessage: deleteConfirmMessage)
+            snap.historical[input.key] = HistoricalRailRow(id: input.key, title: input.title, canArchive: canArchiveForDisplay(input.key, facts: facts), reason: placed.reasons[input.key], deleteMessage: deleteConfirmMessage, selected: routed && selectedTarget == input.key)
         }
         snap.archived = placed.archived
         return snap
