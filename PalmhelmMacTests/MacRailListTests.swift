@@ -63,6 +63,23 @@ final class MacRailListTests: XCTestCase {
         return a
     }
 
+    // #202：点击当帧侧栏高亮就跟上（不等 trackRail 经 Task 回主 Actor 的整份重建）。断言前不让出主 Actor。
+    func testSelectionHighlightFollowsTheSameFrameWithoutARebuild() async throws {
+        let s = session()
+        try await feed(s, state(3))
+        _ = s.testRail // 发布基线，之后只看 railStore 被同步改写
+        s.selectTarget("t0")
+        XCTAssertEqual(s.railSnapshot.rows["t0"]?.selected, true)
+        s.selectTarget("t1")
+        XCTAssertEqual(s.railSnapshot.rows["t1"]?.selected, true, "B is highlighted in the same frame as the switch")
+        XCTAssertEqual(s.railSnapshot.rows["t0"]?.selected, false)
+        s.selectedRequest = "req-1"
+        XCTAssertEqual(s.railSnapshot.rows["t1"]?.selected, false, "an open request detail selects no thread row")
+        XCTAssertEqual(s.railSnapshot.rows["t0"]?.selected, false)
+        s.selectedRequest = nil
+        XCTAssertEqual(s.railSnapshot.rows["t1"]?.selected, true)
+    }
+
     // MARK: A 归档批量保存
 
     func testAFreshObservationOfFortyOfflineTargetsSavesOnceAndKeepsTheDisplayVersion() async throws {
