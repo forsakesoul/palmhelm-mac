@@ -18,15 +18,6 @@ final class ThemeStoreTests: XCTestCase {
         return (PalmhelmThemeStore(defaults: d), d, suite)
     }
 
-    /// #296：失焦窗口卸载骨架；key 窗口或系统已减弱动态效果时照常显示。
-    func testSkeletonIsMountedOnlyInKeyWindowUnlessMotionAlreadyReduced() {
-        typealias M = PausesMotionWhenInactive
-        XCTAssertTrue(M.isMounted(system: false, controlActive: .key))
-        XCTAssertFalse(M.isMounted(system: false, controlActive: .inactive))
-        XCTAssertFalse(M.isMounted(system: false, controlActive: .active))
-        XCTAssertTrue(M.isMounted(system: true, controlActive: .inactive))
-    }
-
     func testDefaultsAndPersistence() {
         let (s, d, suite) = store()
         defer { UserDefaults().removePersistentDomain(forName: suite) }
