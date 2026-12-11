@@ -145,6 +145,6 @@ final class TranscriptMountPlanTests: XCTestCase {
         XCTAssertEqual(plan.rows(all + ["new"], for: "A").count, 26, "补完后新增的行直接显示")
     }
     func test_firstFrameBeforeKnownIdsAreRecordedDoesNotFadeTheWholeColumn() {
-        XCTAssertFalse(TranscriptFade.enabled(settled: true, knownFor: nil, threadId: "A", knownIds: [], itemId: "r0"), "挂载首帧 knownIds 未记录：不整列淡入")
+        XCTAssertFalse(TranscriptFade.enabled(settled: true, baseline: nil, order: TranscriptFade.index(["r0"]), itemId: "r0"), "没有基线：不整列淡入")
     }
 }

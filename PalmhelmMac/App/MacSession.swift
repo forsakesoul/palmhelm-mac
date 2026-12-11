@@ -72,6 +72,7 @@ final class MacSession {
             // 旧版本的“系统线程”已撤掉：持久化或运行中遗留的旧编号回落到所选目标的第一条线程（没有就是空态），不留空白页
             if selectedThread == Self.legacySystemThread { selectedThread = threads(for: selectedTarget).first?.id }
             if selectedThread != oldValue, located?.threadId != selectedThread { leaveLocated() }
+            if selectedThread != oldValue, let id = selectedThread { restoreLastSeenTranscriptIfNeeded(id) } // 点击当帧就有上次正文，首帧不先画骨架（#202）
         }
     }
     /// 旧系统线程的编号：线程本身已不存在，这个常量只用来识别并回落遗留的选择。
@@ -100,6 +101,22 @@ final class MacSession {
     /// 目标栏快照的 Bridge 身份（低频）：只在权威入口判变才写。
     var railBridgeId = "local"
     @ObservationIgnored let railProbe = RailProbe()
+    /// 冷启动先显示上次内容（#202，见 MacSession+LastSeen.swift）。restoredRail 在首个 state 前由落盘列表构成，实时快照发布后清掉。
+    var restoredRail: RailSnapshot?
+    @ObservationIgnored var restoredBridgeId: String?
+    @ObservationIgnored var restoredEndpointKey: String?
+    @ObservationIgnored var restoredTranscriptIds: Set<String> = []
+    @ObservationIgnored var lastSeen: LastSeenStore?
+    /// 落盘代次按端点计数（wipe A 端点不丢 B 端点在途的写入）；全局那条给 wipe(nil)。
+    @ObservationIgnored var lastSeenGenerations: [String: Int] = [:]
+    @ObservationIgnored var lastSeenGenerationAll = 0
+    @ObservationIgnored var lastSeenListTask: Task<Void, Never>?
+    /// 淡入基线（#202）：确认首个应答的同一次主线程修改里记下当时全部条目 id；不在其中的新行才淡入。
+    @ObservationIgnored var transcriptFadeBaseline: [String: TranscriptFadeBaseline] = [:]
+    /// 确认走了失败 / 无页面：基线挂起，等同一次激活的第一个 .page 或 304 再记（否则重试带来的行会淡入）。
+    @ObservationIgnored var transcriptFadePending: TranscriptActivation.Token?
+    /// 视图层探针（按实例）：FadeInOnAppear(enabled:true) 的行数与线程骨架的 body 次数，测试断言无闪烁。
+    @ObservationIgnored let threadRenderProbe = ThreadRenderProbe()
     /// 空间分组排序的偏好（#98）：本机存储；目标栏可见状态与最近一次有效判定用于冻结与静默应用。
     var spaceStore = SpaceOrderStore(defaults: AppDefaults.standard)
     var spaceDocument: SpaceOrderDocument = SpaceOrderStore(defaults: AppDefaults.standard).load()
@@ -297,8 +314,8 @@ final class MacSession {
         return InboxModel.build(approvals: pendingApprovals, targets: state?.targets ?? [], pinned: { [self] in marks.marks(markKey($0)).pinned }, lastActivity: { [self] in lastActivity($0) })
     }
     func markSeen(_ targetId: String) { marks.markSeen(markKey(targetId), through: lastActivity(targetId)); marksVersion += 1 }
-    func setPinned(_ targetId: String, _ pinned: Bool) { marks.setPinned(markKey(targetId), pinned); marksVersion += 1 }
-    func markUnread(_ targetId: String) { marks.markUnread(markKey(targetId)); marksVersion += 1 }
+    func setPinned(_ targetId: String, _ pinned: Bool) { guard restoredRail == nil else { return }; marks.setPinned(markKey(targetId), pinned); marksVersion += 1 }
+    func markUnread(_ targetId: String) { guard restoredRail == nil else { return }; marks.markUnread(markKey(targetId)); marksVersion += 1 }
 
     // MARK: 导航意图（D6）
     /// 入口（刘海 / 通知 / 搜索 / 收件箱卡）要去的地方。
@@ -521,7 +538,7 @@ final class MacSession {
     func loadCredentials(mode: ConnectionMode = .local) async {
         guard !credentialsLoaded else { return }
         token = await KeychainStore.loadAsync(account: KeychainStore.tokenAccount)
-        if mode == .remote { endpoint = KeychainStore.loadEndpoint(requirePinned: true) }
+        if mode == .remote { endpoint = KeychainStore.loadEndpoint(requirePinned: true); revalidateLastSeenEndpoint() }
         credentialsLoaded = true
     }
 
@@ -932,6 +949,7 @@ final class MacSession {
     /// 测试接缝：截获决定（不走网络）。
     var decideOverride: (@Sendable (ApprovalView, ApprovalDecision) async -> Void)?
     func decide(_ a: ApprovalView, _ decision: ApprovalDecision, message: String? = nil) async {
+        guard restoredRail == nil else { return }
         // 普通审批过期后不再发请求（O1-341 R3）：提交那一刻按当前时刻判断（生产里 currentDate 就是真实时钟，测试可注入）
         if let why = Self.submitBlock(a, current: approvals[a.id], now: currentDate) { decideError[a.id] = why; return }
         if let o = decideOverride { await o(a, decision); return }
@@ -1560,6 +1578,7 @@ final class MacSession {
     private func handleRemoteAuthLost() {
         submissions.authLost(scope: connectionId, now: currentDate) // 先结算再忘记
         scheduleSubmissionPrune()
+        wipeLastSeen(endpoint: LastSeenStore.endpointKey(endpoint)) // 被远程移除：它的缓存留在盘上没有意义（#202）
         forget()
         link = .offline(LText(String(localized: "远程 Mac 已移除本机或令牌已失效，请重新配对")))
         onConnectionForgotten?() // 固定的审批卡与提示属于旧连接：由界面层一并重置（普通断线不走这里）
@@ -1579,6 +1598,7 @@ final class MacSession {
     func applyStateSnapshot(_ s: BridgeState, now: Date = Date()) {
         state = s
         noteBridgeIdentity()
+        reconcileRestoredWithLiveState()
         endReminderPresentationIfIdentityChanged()
         currentBlocked = s.currentBlocked
         currentBlockedFresh = s.currentBlockedFresh
@@ -2399,7 +2419,8 @@ final class MacSession {
 
     @discardableResult
     func send(_ text: String, draft: String = "", attachmentPaths: [String] = [], attachmentSources: [AttachmentSource] = [], mode: SendMode? = nil, queueTTLSeconds: Int? = nil, autoQueueDeadline: Bool = true) async -> Bool {
-        await sendDelivery(text, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, mode: mode, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline).ok
+        guard restoredRail == nil else { return false }
+        return await sendDelivery(text, draft: draft, attachmentPaths: attachmentPaths, attachmentSources: attachmentSources, mode: mode, queueTTLSeconds: queueTTLSeconds, autoQueueDeadline: autoQueueDeadline).ok
     }
 
     /// 普通发送的完整结果（含本次记录的编号）：输入区据此判断本次是否已入账（#57）。
@@ -2777,6 +2798,7 @@ final class MacSession {
     /// 在某个线程里发起的操作（切到这里 / 面板 / 任务 / 重置）：本地回显与按 replyTo 关联的回执都留在发起的线程。被守卫拦下为 nil。
     @discardableResult
     func send(_ text: String, inThread threadId: String) async -> UUID? {
+        guard restoredRail == nil else { return nil }
         guard sendBlocker() == nil else { return nil }
         return await deliver(text, wire: text, targetId: threadId, draft: "", attachmentPaths: []).id
     }
@@ -3297,6 +3319,7 @@ final class MacSession {
         priceRefreshSeq += 1; priceRefreshBusy = false; priceNote = nil; priceNoteConnection = nil
         KeychainStore.clearEndpoint()
         token = nil; endpoint = nil; state = nil; noteBridgeIdentity(); workingSince = [:]
+        restoredRail = nil; restoredBridgeId = nil; restoredEndpointKey = nil; restoredTranscriptIds = []; transcriptFadeBaseline = [:]; transcriptFadePending = nil // 切换连接不 wipe 盘（按端点隔离）；只丢当前显示
         selectedTarget = nil; selectedThread = nil
         searchResponse = nil; searchError = nil; searchQuery = ""; located = nil; locateNote = nil
         link = .notPaired
