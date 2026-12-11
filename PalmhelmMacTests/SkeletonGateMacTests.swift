@@ -118,6 +118,35 @@ final class SkeletonGateMacTests: XCTestCase {
         XCTAssertTrue(again, "重试后再次到期回到重试")
         retry.cancel(); s.setTranscriptActive(nil)
     }
+    // 失焦 / 非活跃时，最近一次确认的线程按已同步显示，不常驻「正在更新」。
+    func test_losingFocusAfterConfirmationStaysContent() async {
+        let s = session()
+        await open(s, "A", at: t0)
+        s.setTranscriptActive(nil)
+        XCTAssertEqual(s.transcriptContentState("A"), .content)
+    }
+    func test_losingFocusBeforeConfirmationStaysUpdating() {
+        let s = session()
+        var th = TranscriptThread(); th.applyLatest(TranscriptPage(status: "ok", sessionEpoch: "e", revision: "r", items: [TranscriptItem(id: "i", role: "user", text: "x")], nextBefore: nil, hasMore: false, partial: false))
+        s.transcripts["A"] = th // 恢复的缓存，从未确认
+        s.setTranscriptActive(nil)
+        XCTAssertEqual(s.transcriptContentState("A"), .updating)
+    }
+    func test_losingFocusOnAnUnconfirmedThreadAfterConfirmingAnotherStaysUpdating() async {
+        let s = session()
+        await open(s, "B", at: t0)
+        await open(s, "A", at: t0.addingTimeInterval(1))
+        s.setTranscriptActive("B") // B 有缓存但本次激活未确认
+        s.setTranscriptActive(nil)
+        XCTAssertEqual(s.transcriptContentState("B"), .updating, "确认的是 A，不是 B")
+        XCTAssertEqual(s.transcriptContentState("A"), .content)
+    }
+    func test_losingFocusWhileConnectingStaysUpdating() async {
+        let s = session()
+        await open(s, "A", at: t0)
+        s.setTranscriptActive(nil); s.link = .connecting
+        XCTAssertEqual(s.transcriptContentState("A"), .updating)
+    }
     func test_cachedContentWithFailedRefreshIsStaleCached() async {
         let s = session()
         await open(s, "A", at: t0)

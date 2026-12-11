@@ -115,11 +115,16 @@ extension MacSession {
         return transcriptConfirmedToken == current
     }
 
+    /// 失焦 / 非活跃时（无激活）最近一次确认的线程按已同步显示，与 transcriptShowsSkeleton 口径一致；否则界面会常驻「正在更新」直到重新聚焦。
+    func transcriptSettledForDisplay(_ id: String) -> Bool {
+        transcriptSettled(id) || (transcriptActivation.current == nil && transcriptConfirmedToken?.targetId == id)
+    }
+
     /// 视图按它渲染（#202 M2）。
     func transcriptContentState(_ id: String) -> TranscriptPresentation.ContentState {
         let t = transcripts[id]
         let expired = transcriptFirstReadExpired != nil && transcriptFirstReadExpired == transcriptActivation.current && transcriptActivation.current?.targetId == id
-        return TranscriptPresentation.contentState(link: transcriptLink, settled: transcriptSettled(id), status: t?.status,
+        return TranscriptPresentation.contentState(link: transcriptLink, settled: transcriptSettledForDisplay(id), status: t?.status,
                                                    hasContent: t?.items.isEmpty == false, stale: t?.stale == true, firstReadExpired: expired)
     }
 
