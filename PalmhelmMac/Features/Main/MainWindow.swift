@@ -918,10 +918,14 @@ private struct ThreadColumn: View {
     /// 输入区：直达线程额外说明飞书现在发给谁，并给次要动作「把飞书也切到这里」。
     /// 恢复期的底栏：与 composer 同一个输入框外框与发送按钮位置，全部禁用；state 到达后换成真 composer，高度不跳。
     private var restoringComposer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            ComposerView(draft: .constant(""), attachments: .constant([]), enabled: false, placeholder: "", onSubmit: {}, onError: { _ in }, scope: "restoring", gate: composerGate)
-                .palmhelmComposerFrame()
-            SendControls(busy: false, canSubmit: false, menuShown: false, steer: .unknown, onPrimary: {}, onChoose: { _ in })
+        VStack(alignment: .leading, spacing: 6) {
+            // 恢复期不知道 Bridge 是否支持发送时机，按支持预留这一行：实时到达时真入口占这个位置，正文不被顶上去；旧 Bridge 到达后缩回算新数据。
+            ComposerSendOptionsEntry(text: String(localized: "发送方式：普通发送"), open: false, choice: nil) {}.hidden().accessibilityHidden(true)
+            HStack(alignment: .bottom, spacing: 8) {
+                ComposerView(draft: .constant(""), attachments: .constant([]), enabled: false, placeholder: "", onSubmit: {}, onError: { _ in }, scope: "restoring", gate: composerGate)
+                    .palmhelmComposerFrame()
+                SendControls(busy: false, canSubmit: false, menuShown: false, steer: .unknown, onPrimary: {}, onChoose: { _ in })
+            }
         }
         .padding(12)
     }
