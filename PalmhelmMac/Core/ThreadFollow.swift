@@ -39,6 +39,11 @@ enum ThreadFollow {
         return current
     }
 
+    /// 几何回调里是否因布局变化而需要重新贴底：视口或内容高度变了（offset 变化不算）。
+    static func followsOnGeometry(oldContainer: CGSize, newContainer: CGSize, oldContentHeight: CGFloat, newContentHeight: CGFloat) -> Bool {
+        oldContainer != newContainer || oldContentHeight != newContentHeight
+    }
+
     /// 排队的滚底在执行前复核当前意图：仍贴底、无 pin、对话页，且线程未切换。
     static func runsQueued(stuck: Bool, pinnedHit: String?, threadMode: Int, selectedThread: String?, threadId: String) -> Bool {
         follows(stuck: stuck, pinnedHit: pinnedHit, threadMode: threadMode) && selectedThread == threadId

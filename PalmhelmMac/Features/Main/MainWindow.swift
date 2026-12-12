@@ -275,12 +275,13 @@ private struct ThreadColumn: View {
                     .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { old, new in
                         observeThreadGeometry(old, new)
                         autoLoadOlderAtTop(old, new, proxy, threadId)
-                        if old.containerSize != new.containerSize { followBottom(proxy, threadId) } // 头部高度变化会改视口，贴底时跟着回到底部
+                        if ThreadFollow.followsOnGeometry(oldContainer: old.containerSize, newContainer: new.containerSize, oldContentHeight: old.contentSize.height, newContentHeight: new.contentSize.height) {
+                            followBottomNow(proxy, threadId) // 同帧贴底：等 16ms 排队会让正文先位移一帧以上
+                        }
                     }
                     .onScrollPhaseChange { _, phase in chrome.phaseChanged(to: HeaderCollapsePhase(phase)) }
                     .onPreferenceChange(FooterHeightKey.self) { footerHeight = $0 }
                     .onChange(of: footerHeight) { _, _ in followBottom(proxy, threadId) }
-                    .onChange(of: chrome.extent) { _, _ in followBottom(proxy, threadId) }
                     .onChange(of: session.history.last?.seq) { _, _ in // 看最后一条的 seq 而非条数：历史满 500 条后条数不再变
                         followBottom(proxy, threadId)
                         session.markSeen(threadId) // 开着的线程里新来的回执算已看
@@ -687,9 +688,20 @@ private struct ThreadColumn: View {
         followTask?.cancel()
         followTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(16))
-            guard !Task.isCancelled, ThreadFollow.runsQueued(stuck: stuck, pinnedHit: session.transcripts[threadId]?.pinnedHit, threadMode: session.threadMode, selectedThread: session.selectedThread, threadId: threadId) else { return }
+            guard !Task.isCancelled, canFollowNow(threadId) else { return }
             proxy.scrollTo("bottom", anchor: .bottom)
         }
+    }
+
+    private func canFollowNow(_ threadId: String) -> Bool {
+        ThreadFollow.runsQueued(stuck: stuck, pinnedHit: session.transcripts[threadId]?.pinnedHit, threadMode: session.threadMode, selectedThread: session.selectedThread, threadId: threadId)
+    }
+
+    /// 几何变化（视口 / 内容高度）时立即贴底，守卫与排队版相同；取消已排队的那次，避免晚到的重复滚动。
+    private func followBottomNow(_ proxy: ScrollViewProxy, _ threadId: String) {
+        guard canFollowNow(threadId) else { return }
+        followTask?.cancel(); followTask = nil
+        proxy.scrollTo("bottom", anchor: .bottom)
     }
 
     /// 历史会话没有 TargetSummary：用侧边栏行的标题（整理记录里的 title），没有再回落「对话」（#305）。
