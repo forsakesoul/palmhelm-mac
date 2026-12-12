@@ -198,11 +198,10 @@ final class LastSeenMacTests: XCTestCase {
         XCTAssertFalse(states.contains(.skeleton), "缓存显示到首个应答之间不出现骨架：\(states)")
         XCTAssertEqual(states.last, .content)
         let baseline = s.transcriptFadeBaseline["t1"]
-        XCTAssertEqual(baseline?.ids, Set(cached.map(\.id) + ["n1"]), "基线含缓存与首个应答带来的行")
-        XCTAssertEqual(baseline?.lastId, "n1")
-        XCTAssertFalse(TranscriptFade.enabled(settled: true, baseline: baseline, order: TranscriptFade.index(cached.map(\.id) + ["n1"]), itemId: "n1"), "首个应答的新行不淡入（改前：knownIds 在 onChange 里才记，这一行会淡入）")
-        XCTAssertTrue(TranscriptFade.enabled(settled: true, baseline: baseline, order: TranscriptFade.index(cached.map(\.id) + ["n1", "n2"]), itemId: "n2"), "settle 之后实时追加的行淡入")
-        XCTAssertFalse(TranscriptFade.enabled(settled: true, baseline: nil, order: TranscriptFade.index(["x"]), itemId: "x"), "没有基线不淡入")
+        XCTAssertEqual(baseline, Set(cached.map(\.id) + ["n1"]), "基线含缓存与首个应答带来的行")
+        XCTAssertTrue(LastSeenFade.fadingIds(ids: cached.map(\.id) + ["n1"], baseline: baseline, settled: true).isEmpty, "首个应答的新行不淡入（改前：knownIds 在 onChange 里才记，这一行会淡入）")
+        XCTAssertEqual(LastSeenFade.fadingIds(ids: cached.map(\.id) + ["n1", "n2"], baseline: baseline, settled: true), ["n2"], "settle 之后实时追加的行淡入")
+        XCTAssertTrue(LastSeenFade.fadingIds(ids: ["x"], baseline: nil, settled: true).isEmpty, "没有基线不淡入")
     }
 
     // D：身份与清理
@@ -303,8 +302,8 @@ final class LastSeenMacTests: XCTestCase {
         s.transcripts["t1"]?.dirty = true
         await s.activeTranscriptTick(token) // 重试成功
         let b = try XCTUnwrap(s.transcriptFadeBaseline["t1"])
-        XCTAssertTrue(b.ids.contains("n1"))
-        XCTAssertFalse(TranscriptFade.enabled(settled: true, baseline: b, order: TranscriptFade.index(fresh.map(\.id)), itemId: "n1"))
+        XCTAssertTrue(b.contains("n1"))
+        XCTAssertTrue(LastSeenFade.fadingIds(ids: fresh.map(\.id), baseline: b, settled: true).isEmpty, "失败后重试带来的行不淡入")
     }
 
     func testFailureWithNoContentDoesNotMakeTheWholeColumnFadeOnTheFirstPage() async throws {
@@ -320,15 +319,12 @@ final class LastSeenMacTests: XCTestCase {
         s.transcripts["t1"]?.dirty = true
         await s.activeTranscriptTick(token)
         let b = try XCTUnwrap(s.transcriptFadeBaseline["t1"])
-        XCTAssertEqual(b.ids, ["a", "b"], "改前：基线是空集，整列淡入")
+        XCTAssertEqual(b, ["a", "b"], "改前：基线是空集，整列淡入")
     }
 
     func testAnOlderPageLoadedAboveTheKnownRowsDoesNotFade() {
-        let known = TranscriptFadeBaseline(items: [TranscriptItem(id: "c0", role: "user", text: ""), TranscriptItem(id: "c1", role: "user", text: "")])
-        let order = ["o0", "o1", "c0", "c1", "n1"]
-        XCTAssertFalse(TranscriptFade.enabled(settled: true, baseline: known, order: TranscriptFade.index(order), itemId: "o0"), "上翻加载的更早页在已知末行之前")
-        XCTAssertFalse(TranscriptFade.enabled(settled: true, baseline: known, order: TranscriptFade.index(order), itemId: "o1"))
-        XCTAssertTrue(TranscriptFade.enabled(settled: true, baseline: known, order: TranscriptFade.index(order), itemId: "n1"), "末行之后的新行淡入")
+        let fading = LastSeenFade.fadingIds(ids: ["o0", "o1", "c0", "c1", "n1"], baseline: ["c0", "c1"], settled: true)
+        XCTAssertEqual(fading, ["n1"], "上翻加载的更早页在已知末行之前不淡入；末行之后的新行淡入")
     }
 
     // 必改 4：正文按 bridgeId 匹配
@@ -479,6 +475,52 @@ final class LastSeenMacTests: XCTestCase {
         XCTAssertNotEqual(s.transcripts["t1"]?.status, .ok)
     }
 
+    // MARK: #344 两端同名的裁决单测（差异 1–5；mobile 同名）
+
+    func testDifference1_FadeFollowsTheLastKnownRow() {
+        // 新行必须排在“最后一个已知行”之后才淡入；没有已知行（空基线）不淡入；窗口不从 0 开始也按完整顺序判定。
+        let all = (0..<100).map { "r\($0)" } + ["new"]
+        XCTAssertEqual(LastSeenFade.fadingIds(ids: all, baseline: Set(all.dropLast()), settled: true), ["new"])
+        XCTAssertTrue(LastSeenFade.fadingIds(ids: ["a", "b"], baseline: [], settled: true).isEmpty, "空内容不整列淡入（#199）")
+        XCTAssertTrue(LastSeenFade.fadingIds(ids: ["o", "a"], baseline: ["a"], settled: true).isEmpty, "上翻更早页不淡入")
+        XCTAssertTrue(LastSeenFade.fadingIds(ids: ["first"], baseline: [], settled: true).isEmpty, "空会话第一条不淡入（有意变化）")
+    }
+
+    func testDifference2_FadeIgnoresRole() {
+        // Kit 不带角色：助手行与用户行结果相同（mobile 的助手行排除在调用点）。
+        XCTAssertEqual(LastSeenFade.fadingIds(ids: ["a", "n"], baseline: ["a"], settled: true), ["n"])
+    }
+
+    func testDifference3_NotPairedInitialIsConnectingWhenRestored() async throws {
+        let st = try await savedStore()
+        let s = cold(st)
+        XCTAssertNotNil(s.restoredRail)
+        s.link = .notPaired
+        XCTAssertEqual(s.transcriptLink, .connecting, "冷启动首帧：link 还是初值，但已有恢复的列表")
+        s.link = .offline(LText("连不上"))
+        XCTAssertEqual(s.transcriptLink, .disconnected, "引擎没起来 / 连不上：不常驻「正在更新」")
+        XCTAssertEqual(LastSeenBanner.text(restoredShown: s.restoredRail != nil, link: s.transcriptLink), .stale)
+    }
+
+    func testDifference4_TranscriptIsSavedAsSoonAsStateArrivesEvenWhileTheRestoredListShows() async throws {
+        let st = try await savedStore()
+        let s = cold(st)
+        s.stateOverride = { Self.state(2, bridge: "B1") }; s.streamDisabled = true
+        try await s.pullState()
+        XCTAssertNotNil(s.state)
+        var t = TranscriptThread(); t.status = .ok
+        t.items = [TranscriptItem(id: "a", role: "user", text: "x")]
+        s.transcripts["t1"] = t
+        s.saveLastSeenTranscript("t1"); st.flush()
+        XCTAssertNotNil(st.readTranscript(endpoint: "127.0.0.1:47821", targetId: "t1", bridgeId: "B1"), "门禁是 state != nil")
+    }
+
+    func testDifference5_DisconnectedShowsTheStaleBannerAndConnectingShowsUpdating() {
+        XCTAssertEqual(LastSeenBanner.text(restoredShown: true, link: .connecting), .updating)
+        XCTAssertEqual(LastSeenBanner.text(restoredShown: true, link: .disconnected), .stale)
+        XCTAssertNil(LastSeenBanner.text(restoredShown: true, link: .connected))
+    }
+
     func testEvictionIgnoresTempFilesAndDeductsTheListSize() throws {
         let st = store()
         let ep = "ep"
@@ -503,7 +545,7 @@ final class LastSeenMacTests: XCTestCase {
 
     func testActivationClearsTheFadeBaselineAndDroppingAThreadRemovesIt() {
         let s = session()
-        s.transcriptFadeBaseline["t1"] = TranscriptFadeBaseline(items: [TranscriptItem(id: "a", role: "user", text: "")])
+        s.transcriptFadeBaseline["t1"] = ["a"]
         s.setTranscriptActive("t1")
         XCTAssertNil(s.transcriptFadeBaseline["t1"], "新激活清基线")
         s.setTranscriptActive(nil)
@@ -586,6 +628,24 @@ final class LastSeenMacTests: XCTestCase {
         XCTAssertTrue(list.rows.contains { $0.id == "t0" })
     }
 
+    // K6：线程标题、分组标题与视角随列表落盘；视角只作恢复期显示覆盖，不改用户偏好。
+    func testConversationTitlesSectionTitlesAndLensRoundTripWithoutTouchingTheLensPreference() async throws {
+        let st = try await savedStore(lens: .inbox)
+        let s = cold(st, lens: .spaces)
+        s.lens = .spaces
+        let snap = try XCTUnwrap(s.restoredRail)
+        let id = try XCTUnwrap(snap.rows.keys.sorted().first)
+        var live = MacSession.lastSeenList(from: snap, bridgeId: "B1", conversationTitles: [id: "对话零"], lens: "inbox")
+        XCTAssertEqual(live.lens, "inbox")
+        XCTAssertEqual(live.rows.first { $0.id == id }?.conversationTitle, "对话零")
+        live.sections = live.sections.map { var x = $0; x.title = "组名"; return x }
+        let back = MacSession.restoredRailSnapshot(live, scope: "scope")
+        XCTAssertEqual(back.rows[id]?.conversationTitle, "对话零")
+        XCTAssertTrue(back.sections.allSatisfy { $0.title == "组名" }, "分组标题用落盘的，不再按行位置猜")
+        XCTAssertEqual(s.displayLens, ThreadLens(rawValue: s.restoredLens ?? "") ?? .spaces)
+        XCTAssertEqual(s.lens, .spaces, "恢复的视角不赋给 lens")
+    }
+
     func testAnEndpointChangeAfterCredentialsDropsTheRestoredDisplayButKeepsTheDisk() async throws {
         let st = try await savedStore()
         let s = cold(st)
@@ -608,10 +668,10 @@ final class LastSeenMacTests: XCTestCase {
 
     func testActivationAndEvictionBothClearTheFadeBaseline() {
         let s = session()
-        s.transcriptFadeBaseline["t1"] = TranscriptFadeBaseline(items: [TranscriptItem(id: "a", role: "user", text: "x")])
+        s.transcriptFadeBaseline["t1"] = ["a"]
         s.setTranscriptActive("t1")
         XCTAssertNil(s.transcriptFadeBaseline["t1"], "新激活：基线重来")
-        s.transcriptFadeBaseline["t2"] = TranscriptFadeBaseline(items: [])
+        s.transcriptFadeBaseline["t2"] = []
         s.dropTranscript("t2")
         XCTAssertNil(s.transcriptFadeBaseline["t2"], "淘汰时一并删除")
     }
@@ -674,5 +734,56 @@ final class LastSeenMacTests: XCTestCase {
             XCTAssertNil(s.restoredRail, "bridge.id=\(id ?? "nil")：实时 state 到达后恢复的显示退场")
             XCTAssertTrue(s.hasLiveState)
         }
+    }
+
+    // M1：已配对（钥匙串里有凭据）但引擎不会自己起来：link 停在初值也不能常驻「正在更新」。
+    func testPairedButEngineDownDisconnectsInsteadOfShowingUpdatingForever() async throws {
+        let s = cold(try await savedStore())
+        s.setCredentialsForTest(endpoint: endpoint, token: "tok")
+        s.link = .notPaired
+        XCTAssertTrue(s.isPaired)
+        XCTAssertEqual(s.transcriptLink, .connecting, "引擎正在启动：先不闪未连接")
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .starting))
+        XCTAssertTrue(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .stopped))
+        XCTAssertTrue(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .failed(LText("没有二进制"))))
+        s.disconnect(reason: LText("Bridge 已停止"))
+        XCTAssertEqual(s.transcriptLink, .disconnected)
+        XCTAssertEqual(LastSeenBanner.text(restoredShown: s.restoredRail != nil, link: s.transcriptLink), .stale)
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .stopped), "已断开后不重复处理")
+        let bare = session() // 没有恢复列表：只有 isPaired 能让初值算连接中
+        bare.setCredentialsForTest(endpoint: endpoint, token: "tok"); bare.link = .notPaired
+        XCTAssertEqual(bare.transcriptLink, .connecting, "已配对、引擎启动中：连接中，不是未配对")
+        bare.disconnect(reason: LText("Bridge 已停止"))
+        XCTAssertEqual(bare.transcriptLink, .disconnected)
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: .notPaired, isPaired: false, status: .stopped), "从未配对：保持未配对")
+    }
+
+    func testBannerLabelsMatchTheKitTexts() {
+        XCTAssertEqual(LastSeenBannerLabel.string(.updating), String(localized: "正在更新"))
+        XCTAssertEqual(LastSeenBannerLabel.string(.stale), String(localized: "未连接 · 以下是上次同步的快照"))
+    }
+
+    // 调用点：窗口不从 0 开始（挂载 / 可见子集）时，新行仍按完整 items 淡入。
+    func testFadingItemIdsUseTheFullItemListAtTheCallSite() throws {
+        let s = session()
+        s.link = .connected
+        s.setTranscriptActive("t1")
+        s.transcriptConfirmedToken = try XCTUnwrap(s.transcriptActivation.current)
+        var t = TranscriptThread(); t.status = .ok
+        t.items = [TranscriptItem(id: "a", role: "user", text: "1"), TranscriptItem(id: "b", role: "assistant", text: "2"), TranscriptItem(id: "n", role: "user", text: "3")]
+        s.transcriptFadeBaseline["t1"] = ["a", "b"]
+        XCTAssertTrue(s.transcriptSettled("t1"))
+        XCTAssertEqual(s.fadingItemIds(t, "t1"), ["n"], "按完整 items：n 在最后一个已知行之后，淡入")
+        XCTAssertEqual(LastSeenFade.fadingIds(ids: ["n"], baseline: ["a", "b"], settled: true), [], "只给挂载窗口的子集（没有已知行）不淡入：调用点必须传完整 items")
+    }
+
+    func testRestoredLensIsClearedWhenTheRestoredListRetires() async throws {
+        let s = cold(try await savedStore(lens: .inbox))
+        XCTAssertNotNil(s.restoredLens)
+        s.link = .connected
+        s.applyStateSnapshot(Self.state(6, bridge: "B1"))
+        await settle()
+        XCTAssertNil(s.restoredRail)
+        XCTAssertNil(s.restoredLens, "恢复列表退场时视角覆盖一起清掉")
     }
 }

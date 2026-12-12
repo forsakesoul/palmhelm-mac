@@ -28,29 +28,8 @@ struct TranscriptMountPlan: Equatable {
     func isDone(for id: String) -> Bool { threadId == id && done }
 }
 
-/// 确认时已在界面上的条目：全部 id，加最后一条（上翻加载的更早页排在它之前，不淡入）。
-struct TranscriptFadeBaseline: Equatable {
-    var ids: Set<String>
-    var lastId: String?
-    init(items: [TranscriptItem]) { ids = Set(items.map(\.id)); lastId = items.last?.id }
-}
-
 /// 测试探针（按实例，不可观察）：视图层「没有淡入、没有骨架」的证据。
 final class ThreadRenderProbe {
     var fadeIns = 0
     var skeletons = 0
-}
-
-/// 淡入判定：只有确认之后、排在已知末行之后的新行淡入。基线由会话在确认的同一次修改里记下（含缓存与首个应答带来的全部行）；
-/// 没有基线（尚未确认过）时不淡入，挂载首帧也不整列淡入（#199、#202）；上翻加载的更早页在末行之前，不淡入。
-enum TranscriptFade {
-    static func index(_ ids: [String]) -> [String: Int] { Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a }) }
-
-    /// order 是 index(ids) 的结果，整列渲染一次计算，逐行 O(1)。
-    static func enabled(settled: Bool, baseline: TranscriptFadeBaseline?, order: [String: Int], itemId: String) -> Bool {
-        guard settled, let baseline, !baseline.ids.contains(itemId) else { return false }
-        guard let last = baseline.lastId else { return true } // 基线是空线程：之后追加的行都是新行
-        guard let li = order[last], let ii = order[itemId] else { return false }
-        return ii > li
-    }
 }

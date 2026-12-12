@@ -104,6 +104,7 @@ final class MacSession {
     /// 冷启动先显示上次内容（#202，见 MacSession+LastSeen.swift）。restoredRail 在首个 state 前由落盘列表构成，实时快照发布后清掉。
     var restoredRail: RailSnapshot?
     @ObservationIgnored var restoredBridgeId: String?
+    var restoredLens: String?
     @ObservationIgnored var restoredEndpointKey: String?
     @ObservationIgnored var restoredTranscriptIds: Set<String> = []
     @ObservationIgnored var lastSeen: LastSeenStore?
@@ -112,7 +113,8 @@ final class MacSession {
     @ObservationIgnored var lastSeenGenerationAll = 0
     @ObservationIgnored var lastSeenListTask: Task<Void, Never>?
     /// 淡入基线（#202）：确认首个应答的同一次主线程修改里记下当时全部条目 id；不在其中的新行才淡入。
-    @ObservationIgnored var transcriptFadeBaseline: [String: TranscriptFadeBaseline] = [:]
+    /// 确认时已在界面上的行 id（LastSeenFade 的基线）。
+    @ObservationIgnored var transcriptFadeBaseline: [String: Set<String>] = [:]
     /// 确认走了失败 / 无页面：基线挂起，等同一次激活的第一个 .page 或 304 再记（否则重试带来的行会淡入）。
     @ObservationIgnored var transcriptFadePending: TranscriptActivation.Token?
     /// 视图层探针（按实例）：FadeInOnAppear(enabled:true) 的行数与线程骨架的 body 次数，测试断言无闪烁。
@@ -3319,7 +3321,7 @@ final class MacSession {
         priceRefreshSeq += 1; priceRefreshBusy = false; priceNote = nil; priceNoteConnection = nil
         KeychainStore.clearEndpoint()
         token = nil; endpoint = nil; state = nil; noteBridgeIdentity(); workingSince = [:]
-        restoredRail = nil; restoredBridgeId = nil; restoredEndpointKey = nil; restoredTranscriptIds = []; transcriptFadeBaseline = [:]; transcriptFadePending = nil // 切换连接不 wipe 盘（按端点隔离）；只丢当前显示
+        restoredRail = nil; restoredBridgeId = nil; restoredLens = nil; restoredEndpointKey = nil; restoredTranscriptIds = []; transcriptFadeBaseline = [:]; transcriptFadePending = nil // 切换连接不 wipe 盘（按端点隔离）；只丢当前显示
         selectedTarget = nil; selectedThread = nil
         searchResponse = nil; searchError = nil; searchQuery = ""; located = nil; locateNote = nil
         link = .notPaired

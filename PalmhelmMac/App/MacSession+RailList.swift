@@ -36,6 +36,8 @@ struct RailRow: Equatable, Identifiable {
     var deleteMessage = ""
     /// 来自落盘缓存的展示行：不提供钉住 / 标未读 / 归档 / 删除（等实时 state，#202）。
     var readOnly = false
+    /// 落盘的线程标题（对话名）：恢复期头部在没有 TargetSummary 时优先用它。
+    var conversationTitle: String? = nil
 }
 
 extension RailRow {
@@ -228,7 +230,7 @@ extension MacSession {
     /// 只有展示值不等才写可观察输出：无关的 observation.t 帧在这里被吸收。
     func publishRail(_ next: RailSnapshot) {
         // 恢复的显示在实时快照到达的这一帧就要退场，即使快照与现有 railStore 相等（0 个 target 的 Bridge）：放在相等判断之前。
-        if restoredRail != nil, state != nil, next.scope == railScope { restoredRail = nil }
+        if restoredRail != nil, state != nil, next.scope == railScope { restoredRail = nil; restoredLens = nil }
         guard next != railStore else { return }
         railProbe.publishes += 1
         railStore = next
