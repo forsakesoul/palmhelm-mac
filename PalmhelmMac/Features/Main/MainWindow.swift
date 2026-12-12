@@ -524,11 +524,11 @@ private struct ThreadColumn: View {
                 .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
             }
             if let n = session.locateNote { Label(n.text, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
-            if let t = session.transcripts[threadId], t.stale, t.status == .ok { // 临时失败：保留已核验内容，显示陈旧状态与重试
+            if session.transcriptShowsStaleNote(threadId) { // 与「正在更新」同一来源（contentState）：连接中读失败不算“无法更新”；目标不在列表或已不在线时没有重试（#306）
                 HStack(spacing: 8) {
                     Text("无法更新，显示的是上次内容").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                     Spacer(minLength: 0)
-                    if target != nil { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
+                    if session.canRetryRead(threadId) { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
                 }
                 .padding(8).background(PalmhelmTheme.card2.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
             }
@@ -556,7 +556,7 @@ private struct ThreadColumn: View {
                 }
             } else {
                 if let t = session.transcripts[threadId], t.status != .loading { TranscriptUnavailableCard(status: t.status, reason: t.unavailableReason) }
-                if target != nil, let t = session.transcripts[threadId], case .failed = t.status { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
+                if session.canRetryRead(threadId), let t = session.transcripts[threadId], case .failed = t.status { Button("重试") { Task { await session.loadTranscriptLatest(threadId) } }.controlSize(.small) }
                 ForEach(QueueCardCoverage.visible(rows, cardShown: { session.messageStatus(for: $0).card != nil })) { row in RowView(row: row, onRestore: restore, restoreEnabled: canEdit).id(row.id).palmhelmReveal() }
             }
         }
@@ -570,7 +570,7 @@ private struct ThreadColumn: View {
                 PalmhelmTheme.pageBackground
                 VStack(spacing: 10) {
                     Text("还没读到会话记录").font(.callout).foregroundStyle(PalmhelmTheme.secondaryText)
-                    Button("重试") { Task { await session.retryTranscript(threadId) } }.controlSize(.small)
+                    if session.canRetryRead(threadId) { Button("重试") { Task { await session.retryTranscript(threadId) } }.controlSize(.small) } // 目标不在列表或已不在线时重试没有意义（#306）；恢复期（state 还没到）照常给
                 }
             }
         } else if session.transcriptShowsSkeleton(threadId) {
@@ -801,9 +801,9 @@ private struct ThreadColumn: View {
                         threadStatusRow(t, compactReveal: false)
                         threadStatusRow(t, compactReveal: true)
                     }
-                } else if session.footerRestoring { // 恢复期：与状态行同一个组件、同高，只说「正在更新」，不下「已不在列表」的结论
+                } else if session.footerRestoring { // 恢复期：与状态行同一个组件、同高，连接中说「正在更新」、已断开说「未连接」，不下「已不在列表」的结论
                     HStack(spacing: 8) {
-                        ThreadHeaderBar(statusText: String(localized: "正在更新"), statusTone: PalmhelmTheme.secondaryColorText, durationText: nil, modelText: nil)
+                        ThreadHeaderBar(statusText: session.restoringStatusText, statusTone: PalmhelmTheme.secondaryColorText, durationText: nil, modelText: nil)
                         Spacer(minLength: 12)
                         // 隐藏占位：与 threadStatusRow 的右侧按钮同结构，实时数据到达时头部不变高
                         HStack(spacing: 8) {

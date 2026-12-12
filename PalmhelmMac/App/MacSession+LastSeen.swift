@@ -28,6 +28,8 @@ extension MacSession {
 
     /// 底栏恢复期：目标与权限都未知，只显示同高的禁用输入区。
     var footerRestoring: Bool { restoredRail != nil || state == nil }
+    /// 恢复期头部：连接中「正在更新」，已断开「未连接」（与侧栏陈旧说明同口径）。
+    var restoringStatusText: String { transcriptLink == .disconnected ? String(localized: "未连接") : String(localized: "正在更新") }
     /// 「这台 Mac 为只读」的说明与菜单提示：只读是身份，要等实时 state 才判断（冷启动连接中 canControl 为 false，不能当成只读）。
     var showsReadOnlyNote: Bool { !footerRestoring && !canControl }
 
