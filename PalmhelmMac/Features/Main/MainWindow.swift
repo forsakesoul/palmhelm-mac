@@ -230,6 +230,8 @@ private struct ThreadColumn: View {
     @State private var threadVisible = false
     /// 展开过的长回复、以及刚写完的回复（不当场收起）：本次浏览内保留。
     @State private var expandedItems: Set<String> = []
+    /// 恢复期以折叠呈现过的行；非观察簿记，写它不触发刷新。
+    @State private var restoredFold = RestoredFoldLatch()
     @State private var holdUnfolded: Set<String> = []
     /// 离开底部后又有新消息：显示「↓ 回到最新」。
     @State private var hasNewBelow = false
@@ -297,7 +299,7 @@ private struct ThreadColumn: View {
                     .onChange(of: session.sent) { _, _ in autoRestore() } // eventKey 可能晚于拒绝回执到达，两者任一变化都检查
                     .onChange(of: threadId) { _, id in // 切线程：贴底重新开始，旧的排队滚底失效（S2）
                         stuck = true; followTask?.cancel(); followTask = nil
-                        expandedItems = []; holdUnfolded = [] // 展开与保留状态按线程重来
+                        expandedItems = []; holdUnfolded = []; restoredFold.reset() // 展开与保留状态按线程重来
                         session.markSeen(id); Task { await session.loadTranscriptLatest(id) }
                         syncTranscriptActivity(id)
                     }
@@ -351,7 +353,10 @@ private struct ThreadColumn: View {
 
     /// 长回复的折叠状态（设计 12 第 3 节）：正在写的最新回复不折叠；展开过的与刚写完的（hold）保持展开。
     private func foldingFor(_ item: TranscriptItem, threadId: String, proxy: ScrollViewProxy) -> TranscriptRowFolding? {
-        let streaming = item.id == session.transcripts[threadId]?.items.last?.id && session.targetWorking(threadId)
+        let streaming = restoredFold.streaming(id: item.id, isLast: item.id == session.transcripts[threadId]?.items.last?.id,
+                                               working: session.targetWorking(threadId), hasState: session.state != nil,
+                                               foldable: TranscriptFolding.isFoldable(item, isLatestStreaming: false),
+                                               expanded: expandedItems.contains(item.id))
         guard !streaming, TranscriptFolding.isFoldable(item, isLatestStreaming: false) else { return nil }
         let shownFull = expandedItems.contains(item.id) || holdUnfolded.contains(item.id)
         return TranscriptRowFolding(

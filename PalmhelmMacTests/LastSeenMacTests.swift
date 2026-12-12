@@ -840,4 +840,14 @@ final class LastSeenMacTests: XCTestCase {
         XCTAssertEqual(s.transcriptLink, .disconnected)
         XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: .notPaired, isPaired: false, hasRestored: false, status: .stopped), "无凭据且无恢复列表：不处理")
     }
+
+    /// 恢复期折叠呈现的最后一条，连上后即使 agent 在工作也保持折叠，直到用户展开；新的一条仍按“正在写”不折叠。
+    func testRestoredFoldedRowStaysFoldedWhenLiveWorking() {
+        let l = RestoredFoldLatch()
+        XCTAssertFalse(l.streaming(id: "a", isLast: true, working: false, hasState: false, foldable: true, expanded: false))
+        XCTAssertFalse(l.streaming(id: "a", isLast: true, working: true, hasState: true, foldable: true, expanded: false), "恢复期折叠过：实时后不展开")
+        XCTAssertTrue(l.streaming(id: "b", isLast: true, working: true, hasState: true, foldable: true, expanded: false), "新一条仍是正在写")
+        l.reset()
+        XCTAssertTrue(l.streaming(id: "a", isLast: true, working: true, hasState: true, foldable: true, expanded: false), "切线程后清空")
+    }
 }
