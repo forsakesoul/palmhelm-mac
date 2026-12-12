@@ -230,7 +230,7 @@ extension MacSession {
     /// 只有展示值不等才写可观察输出：无关的 observation.t 帧在这里被吸收。
     func publishRail(_ next: RailSnapshot) {
         // 恢复的显示在实时快照到达的这一帧就要退场，即使快照与现有 railStore 相等（0 个 target 的 Bridge）：放在相等判断之前。
-        if restoredRail != nil, state != nil, next.scope == railScope { restoredRail = nil }
+        if restoredRail != nil, state != nil, next.scope == railScope { restoredRail = nil; restoredLens = nil }
         guard next != railStore else { return }
         railProbe.publishes += 1
         railStore = next

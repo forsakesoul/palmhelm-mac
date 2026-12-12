@@ -735,4 +735,55 @@ final class LastSeenMacTests: XCTestCase {
             XCTAssertTrue(s.hasLiveState)
         }
     }
+
+    // M1：已配对（钥匙串里有凭据）但引擎不会自己起来：link 停在初值也不能常驻「正在更新」。
+    func testPairedButEngineDownDisconnectsInsteadOfShowingUpdatingForever() async throws {
+        let s = cold(try await savedStore())
+        s.setCredentialsForTest(endpoint: endpoint, token: "tok")
+        s.link = .notPaired
+        XCTAssertTrue(s.isPaired)
+        XCTAssertEqual(s.transcriptLink, .connecting, "引擎正在启动：先不闪未连接")
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .starting))
+        XCTAssertTrue(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .stopped))
+        XCTAssertTrue(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .failed(LText("没有二进制"))))
+        s.disconnect(reason: LText("Bridge 已停止"))
+        XCTAssertEqual(s.transcriptLink, .disconnected)
+        XCTAssertEqual(LastSeenBanner.text(restoredShown: s.restoredRail != nil, link: s.transcriptLink), .stale)
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .stopped), "已断开后不重复处理")
+        let bare = session() // 没有恢复列表：只有 isPaired 能让初值算连接中
+        bare.setCredentialsForTest(endpoint: endpoint, token: "tok"); bare.link = .notPaired
+        XCTAssertEqual(bare.transcriptLink, .connecting, "已配对、引擎启动中：连接中，不是未配对")
+        bare.disconnect(reason: LText("Bridge 已停止"))
+        XCTAssertEqual(bare.transcriptLink, .disconnected)
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: .notPaired, isPaired: false, status: .stopped), "从未配对：保持未配对")
+    }
+
+    func testBannerLabelsMatchTheKitTexts() {
+        XCTAssertEqual(LastSeenBannerLabel.string(.updating), String(localized: "正在更新"))
+        XCTAssertEqual(LastSeenBannerLabel.string(.stale), String(localized: "未连接 · 以下是上次同步的快照"))
+    }
+
+    // 调用点：窗口不从 0 开始（挂载 / 可见子集）时，新行仍按完整 items 淡入。
+    func testFadingItemIdsUseTheFullItemListAtTheCallSite() throws {
+        let s = session()
+        s.link = .connected
+        s.setTranscriptActive("t1")
+        s.transcriptConfirmedToken = try XCTUnwrap(s.transcriptActivation.current)
+        var t = TranscriptThread(); t.status = .ok
+        t.items = [TranscriptItem(id: "a", role: "user", text: "1"), TranscriptItem(id: "b", role: "assistant", text: "2"), TranscriptItem(id: "n", role: "user", text: "3")]
+        s.transcriptFadeBaseline["t1"] = ["a", "b"]
+        XCTAssertTrue(s.transcriptSettled("t1"))
+        XCTAssertEqual(s.fadingItemIds(t, "t1"), ["n"], "按完整 items：n 在最后一个已知行之后，淡入")
+        XCTAssertEqual(LastSeenFade.fadingIds(ids: ["n"], baseline: ["a", "b"], settled: true), [], "只给挂载窗口的子集（没有已知行）不淡入：调用点必须传完整 items")
+    }
+
+    func testRestoredLensIsClearedWhenTheRestoredListRetires() async throws {
+        let s = cold(try await savedStore(lens: .inbox))
+        XCTAssertNotNil(s.restoredLens)
+        s.link = .connected
+        s.applyStateSnapshot(Self.state(6, bridge: "B1"))
+        await settle()
+        XCTAssertNil(s.restoredRail)
+        XCTAssertNil(s.restoredLens, "恢复列表退场时视角覆盖一起清掉")
+    }
 }

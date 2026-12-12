@@ -539,7 +539,7 @@ private struct ThreadColumn: View {
                 if mount.isDone(for: threadId) { TranscriptTopMarker(thread: t) { loadOlderKeepingPosition(proxy, threadId) } }
                 // owner 操作按发起位置（transcript 条目锚）渲染，原发送时间与位置不因结果到达而改变；一次投影，数据变化才重算。
                 let ownerPlacement = session.ownerPlacement(threadId: threadId, visibleItemIds: Set(t.visibleItems.map(\.id)))
-                let fading = LastSeenFade.fadingIds(ids: t.items.map(\.id), baseline: session.transcriptFadeBaseline[threadId], settled: session.transcriptSettled(threadId)) // 按完整 items 顺序一次算出
+                let fading = session.fadingItemIds(t, threadId)
                 ForEach(mountedItems(t, threadId)) { item in itemRow(item, threadId, proxy, fading)
                     ForEach(ownerPlacement.after[item.id] ?? []) { m in echoRow(m) } }
                 // 尾部一次投影（#89 片 B）：期限行 + 补行 + 本机回显按实际行集合去重；历史 / 定位窗为空。回显的显示规则在 MacSession.pendingEchoes。

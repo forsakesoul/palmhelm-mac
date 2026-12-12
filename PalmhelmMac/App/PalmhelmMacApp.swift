@@ -101,6 +101,17 @@ extension Scene {
 
 /// 自动配对的重试判定（纯函数）：引擎运行中、端点就绪、退避已过，且
 /// ① 该端点尚未配对成功（首次或换端点），或 ② 曾配对成功的同一端点上会话已变回未配对（重配缺口：如 forget 之后）。
+/// 已配对但引擎确定不会自己起来（已停止 / 启动失败；启动中不算）且 link 仍是初值：判为断开。
+enum BridgeDownDisconnect {
+    static func shouldDisconnect(link: MacSession.Link, isPaired: Bool, status: BridgeEngine.Status) -> Bool {
+        guard link == .notPaired, isPaired else { return false }
+        switch status {
+        case .stopped, .failed: return true
+        case .starting, .running, .stopping: return false
+        }
+    }
+}
+
 enum PairingRetry {
     static func shouldAttempt(
         isRunning: Bool,
@@ -193,6 +204,8 @@ enum AppBoot {
             } else if paired != nil {
                 paired = nil
                 session.disconnect(reason: LText(String(localized: "Bridge 已停止")))
+            } else if BridgeDownDisconnect.shouldDisconnect(link: session.link, isPaired: session.isPaired, status: engine.status) {
+                session.disconnect(reason: LText(String(localized: "Bridge 已停止"))) // 冷启动时已配对但引擎不会自己起来：link 不能一直停在初值，否则常驻「正在更新」
             }
             do { try await Task.sleep(for: .seconds(2)) } catch { break }
         }

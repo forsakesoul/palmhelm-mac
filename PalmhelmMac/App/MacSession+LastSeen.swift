@@ -18,6 +18,11 @@ extension MacSession {
         }
     }
 
+    /// 正文里要淡入的行：按完整 items 的顺序一次算出（窗口 / 挂载分帧不改变下标）。MainWindow 的唯一调用点。
+    func fadingItemIds(_ t: TranscriptThread, _ threadId: String) -> Set<String> {
+        LastSeenFade.fadingIds(ids: t.items.map(\.id), baseline: transcriptFadeBaseline[threadId], settled: transcriptSettled(threadId))
+    }
+
     /// 恢复期的侧栏视角：用上次保存的视角显示，只作显示覆盖，不赋给 lens（lens 的 didSet 会写用户偏好）。
     var displayLens: ThreadLens { restoredRail != nil ? (restoredLens.flatMap(ThreadLens.init(rawValue:)) ?? lens) : lens }
 

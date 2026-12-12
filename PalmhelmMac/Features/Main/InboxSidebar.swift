@@ -32,9 +32,9 @@ struct InboxSidebar: View {
     }
 
     private var lensBinding: SwiftUI.Binding<ThreadLens> {
-        Binding(get: { session.lens }, set: { v in
+        Binding(get: { session.displayLens }, set: { v in
             var t = Transaction(); t.disablesAnimations = true
-            withTransaction(t) { session.lens = v }
+            withTransaction(t) { session.restoredLens = nil; session.lens = v }
         })
     }
 
@@ -72,7 +72,7 @@ struct InboxSidebar: View {
                 }
                 .overlay(alignment: .bottomLeading) { // 显示上次列表期间的提示：浮在底部，不占行高，消失时列表不位移（#202）
                     if let banner = restoredBanner {
-                        Text(banner == .updating ? String(localized: "正在更新") : String(localized: "未连接 · 以下是上次同步的快照")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                        Text(LastSeenBannerLabel.string(banner)).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                             .padding(.horizontal, 8).padding(.vertical, 3).background(PalmhelmTheme.card2.opacity(0.85), in: Capsule()).padding(8).allowsHitTesting(false)
                     }
                 }
@@ -473,6 +473,16 @@ struct SelectedRowFrame: View {
         let tokens = PalmhelmThemeStore.shared.tokens
         if selected && tokens.components != nil {
             RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(tokens.frame, lineWidth: 1)
+        }
+    }
+}
+
+/// 侧栏底部浮层文案（与 iPhone 同一份 Kit 判定）：测试直接断言它。
+enum LastSeenBannerLabel {
+    static func string(_ b: LastSeenBanner.Text) -> String {
+        switch b {
+        case .updating: String(localized: "正在更新")
+        case .stale: String(localized: "未连接 · 以下是上次同步的快照")
         }
     }
 }
