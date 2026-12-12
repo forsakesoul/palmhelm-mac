@@ -743,19 +743,19 @@ final class LastSeenMacTests: XCTestCase {
         s.link = .notPaired
         XCTAssertTrue(s.isPaired)
         XCTAssertEqual(s.transcriptLink, .connecting, "引擎正在启动：先不闪未连接")
-        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .starting))
-        XCTAssertTrue(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .stopped))
-        XCTAssertTrue(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .failed(LText("没有二进制"))))
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, hasRestored: s.restoredRail != nil, status: .starting))
+        XCTAssertTrue(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, hasRestored: s.restoredRail != nil, status: .stopped))
+        XCTAssertTrue(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, hasRestored: s.restoredRail != nil, status: .failed(LText("没有二进制"))))
         s.disconnect(reason: LText("Bridge 已停止"))
         XCTAssertEqual(s.transcriptLink, .disconnected)
         XCTAssertEqual(LastSeenBanner.text(restoredShown: s.restoredRail != nil, link: s.transcriptLink), .stale)
-        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, status: .stopped), "已断开后不重复处理")
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, hasRestored: s.restoredRail != nil, status: .stopped), "已断开后不重复处理")
         let bare = session() // 没有恢复列表：只有 isPaired 能让初值算连接中
         bare.setCredentialsForTest(endpoint: endpoint, token: "tok"); bare.link = .notPaired
         XCTAssertEqual(bare.transcriptLink, .connecting, "已配对、引擎启动中：连接中，不是未配对")
         bare.disconnect(reason: LText("Bridge 已停止"))
         XCTAssertEqual(bare.transcriptLink, .disconnected)
-        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: .notPaired, isPaired: false, status: .stopped), "从未配对：保持未配对")
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: .notPaired, isPaired: false, hasRestored: false, status: .stopped), "从未配对且无恢复列表：保持未配对")
     }
 
     func testBannerLabelsMatchTheKitTexts() {
@@ -785,5 +785,25 @@ final class LastSeenMacTests: XCTestCase {
         await settle()
         XCTAssertNil(s.restoredRail)
         XCTAssertNil(s.restoredLens, "恢复列表退场时视角覆盖一起清掉")
+    }
+
+    // O1 实测：钥匙串读不到（isPaired 假）但有恢复列表、引擎停止：界面按「连接中」常驻「正在更新」，必须同口径断开。
+    func testRestoredListWithoutCredentialsAndEngineDownDisconnects() async throws {
+        let s = cold(try await savedStore())
+        s.link = .notPaired
+        XCTAssertFalse(s.isPaired)
+        XCTAssertNotNil(s.restoredRail)
+        XCTAssertEqual(s.transcriptLink, .connecting)
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, hasRestored: s.restoredRail != nil, status: .starting))
+        XCTAssertTrue(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, hasRestored: s.restoredRail != nil, status: .stopped))
+        s.disconnect(reason: LText("Bridge 已停止"))
+        XCTAssertEqual(s.transcriptLink, .disconnected)
+        XCTAssertEqual(LastSeenBanner.text(restoredShown: s.restoredRail != nil, link: s.transcriptLink), .stale)
+        // 连续两轮刷新不翻转：断开后 link 是 .offline，该分支不再处理；没有凭据时 disconnect 只停流、改 link。
+        for _ in 0..<2 {
+            XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: s.link, isPaired: s.isPaired, hasRestored: s.restoredRail != nil, status: .stopped))
+        }
+        XCTAssertEqual(s.transcriptLink, .disconnected)
+        XCTAssertFalse(BridgeDownDisconnect.shouldDisconnect(link: .notPaired, isPaired: false, hasRestored: false, status: .stopped), "无凭据且无恢复列表：不处理")
     }
 }
