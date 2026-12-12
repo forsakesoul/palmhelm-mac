@@ -15,4 +15,7 @@ final class RestoredFoldLatch {
         }
         return isLast && working && !ids.contains(id)
     }
+
+    /// 正在写的最新回复写完后是否进“保持展开”集合：锁存过的行从未以全文显示，不进，否则会绕过锁存而展开。
+    func holds(id: String, working: Bool) -> Bool { working && !ids.contains(id) }
 }

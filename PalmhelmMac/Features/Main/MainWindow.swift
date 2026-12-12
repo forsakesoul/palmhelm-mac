@@ -306,7 +306,7 @@ private struct ThreadColumn: View {
                     .onChange(of: session.transcripts[threadId]?.items.last) { _, last in
                         followBottom(proxy, threadId) // 流式增长同 id 也要跟随
                         if !stuck, session.located?.threadId != threadId { hasNewBelow = true }
-                        if session.targetWorking(threadId), let id = last?.id { holdUnfolded.insert(id) } // 正在写的回复写完后不当场收起
+                        if let id = last?.id, restoredFold.holds(id: id, working: session.targetWorking(threadId)) { holdUnfolded.insert(id) } // 正在写的回复写完后不当场收起
                     }
                     .onChange(of: stuck) { _, atBottom in if atBottom { hasNewBelow = false } }
                     .onChange(of: userScrolling) { _, scrolling in // 新手势作废排队中的锚定；手势结束停在窗口底部再决定本地展开或回到最新

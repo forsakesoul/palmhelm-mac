@@ -850,4 +850,16 @@ final class LastSeenMacTests: XCTestCase {
         l.reset()
         XCTAssertTrue(l.streaming(id: "a", isLast: true, working: true, hasState: true, foldable: true, expanded: false), "切线程后清空")
     }
+
+    /// 锁存过的行不进 holdUnfolded（否则实时后被 hold 展开）；恢复期已展开或不可折叠的行不记入。
+    func testRestoredFoldLatchDoesNotHoldAndSkipsExpandedOrUnfoldable() {
+        let l = RestoredFoldLatch()
+        _ = l.streaming(id: "a", isLast: true, working: false, hasState: false, foldable: true, expanded: false)
+        _ = l.streaming(id: "e", isLast: true, working: false, hasState: false, foldable: true, expanded: true)
+        _ = l.streaming(id: "u", isLast: true, working: false, hasState: false, foldable: false, expanded: false)
+        XCTAssertFalse(l.holds(id: "a", working: true), "锁存过的行不进 hold")
+        XCTAssertTrue(l.holds(id: "e", working: true), "恢复期已展开的行不记入")
+        XCTAssertTrue(l.holds(id: "u", working: true), "不可折叠的行不记入")
+        XCTAssertFalse(l.holds(id: "x", working: false), "没在写不 hold")
+    }
 }
