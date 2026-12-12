@@ -75,4 +75,11 @@ final class ThreadFollowTests: XCTestCase {
         let scrolledUp = ScrollSnap(contentOffsetY: 100, contentHeight: 1000, containerHeight: 400, contentInsetBottom: 120)
         XCTAssertFalse(ThreadFollow.nextStuck(current: true, old: before, new: scrolledUp, userScrolling: true))
     }
+
+    func testGeometryFollowsOnContainerOrContentHeightChangeOnly() {
+        let c = CGSize(width: 600, height: 400)
+        XCTAssertTrue(ThreadFollow.followsOnGeometry(oldContainer: c, newContainer: CGSize(width: 600, height: 370), oldContentHeight: 1000, newContentHeight: 1000))
+        XCTAssertTrue(ThreadFollow.followsOnGeometry(oldContainer: c, newContainer: c, oldContentHeight: 1000, newContentHeight: 1028))
+        XCTAssertFalse(ThreadFollow.followsOnGeometry(oldContainer: c, newContainer: c, oldContentHeight: 1000, newContentHeight: 1000), "只有 offset 变化不触发")
+    }
 }

@@ -473,6 +473,7 @@ extension MacSession {
 
     /// 界面的归档 / 恢复 / 删除入口：远程模式走 Bridge，否则走本机记录。
     func performArchiveAction(_ action: ArchiveAction, _ targetId: String) {
+        guard restoredRail == nil else { return }
         guard remoteArchiveMode else {
             switch action {
             case .archive: archiveThread(targetId)

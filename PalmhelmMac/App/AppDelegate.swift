@@ -30,10 +30,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = PalmhelmThemeStore.shared.appearance.nsAppearance // 按本机保存的外观；之后由 store 即时更新，不重建任何窗口
         PalmhelmThemeStore.shared.applyDockIcon(PalmhelmThemeStore.shared.family) // 启动对齐一次程序坞图标；之后由 store 随家族更新
+        if !RuntimeEnvironment.isTestHost, let root = LastSeenStore.productionRoot() { session.enableLastSeen(LastSeenStore(root: root)) } // 冷启动先显示上次内容（#202）；测试宿主不读写真实目录
         session.connectionModeProvider = { [settings] in settings.connectionMode } // 模式的唯一权威仍是 EngineSettings
         session.onConnectionForgotten = { [notch] in notch.resetConnection() } // 鉴权失效的自动撤销也要清刘海的固定卡
         bootTask = Task { @MainActor in await AppBoot.run(settings: settings, engine: engine, session: session, notch: notch, switcher: modeSwitcher) }
     }
+
+    /// 失去活跃与退出前补写落盘缓存（#202）。
+    func applicationDidResignActive(_ notification: Notification) { session.flushLastSeen() }
+    func applicationWillTerminate(_ notification: Notification) { session.flushLastSeen(wait: true) }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // 确认与「后台运行」判断在 QuitCoordinator：系统注销 / 脚本 quit 不弹；后台运行的 Bridge 不停

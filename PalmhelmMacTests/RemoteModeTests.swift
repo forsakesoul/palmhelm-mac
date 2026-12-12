@@ -1312,3 +1312,60 @@ final class RemoteModeReviewTests: XCTestCase {
         XCTAssertEqual(RemoteNotice.message(for: .failed(LText("失败"))), RemoteNotice.Message(text: "失败", isWarning: false))
     }
 }
+
+// #202：缓存随远程连接的离开 / 失效而清掉；切换到远程不清（端点目录隔离）。
+extension RemoteModeTests {
+    private func seed(_ r: Rig, endpoint: BridgeEndpoint) -> (LastSeenStore, String) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("lastseen-rm-\(UUID().uuidString)")
+        let st = LastSeenStore(root: root)
+        let key = LastSeenStore.endpointKey(endpoint)!
+        st.writeList(LastSeenList(bridgeId: "B1", savedAt: Date(), rows: [LastSeenListRow(id: "t1", title: "x")]), endpoint: key, generation: r.session.lastSeenGeneration(for: key))
+        st.flush()
+        r.session.lastSeen = st
+        return (st, key)
+    }
+
+    func testLeavingRemoteWipesTheCacheOfThatMacForBothDisconnectAndSwitchToLocal() async {
+        for viaSwitch in [false, true] {
+            let r = Rig()
+            await r.loadToken()
+            r.session.endpoint = remoteEndpoint
+            r.settings.connectionMode = .remote
+            let (st, key) = seed(r, endpoint: remoteEndpoint)
+            XCTAssertNotNil(st.readList(endpoint: key))
+            let sw = r.switcher()
+            sw.deleteSelfOverride = { _ in }
+            _ = viaSwitch ? await sw.switchTo(.local) : await sw.disconnectRemote()
+            st.flush()
+            XCTAssertNil(st.readList(endpoint: key), "viaSwitch=\(viaSwitch)：离开远程后缓存已清")
+            try? FileManager.default.removeItem(at: st.root)
+        }
+    }
+
+    func testSwitchingToRemoteKeepsTheCache() async {
+        let r = Rig()
+        await r.loadToken()
+        r.settings.connectionMode = .local
+        let local = BridgeEndpoint(host: "127.0.0.1", port: 47821)
+        r.session.endpoint = local
+        let (st, key) = seed(r, endpoint: local)
+        _ = await r.switcher().switchTo(.remote)
+        st.flush()
+        XCTAssertNotNil(st.readList(endpoint: key), "切到远程不 wipe")
+        try? FileManager.default.removeItem(at: st.root)
+    }
+
+    func testRemoteAuthLostWipesTheCacheOfThatMac() async {
+        let r = Rig()
+        await r.loadToken()
+        r.session.endpoint = remoteEndpoint
+        r.settings.connectionMode = .remote
+        let (st, key) = seed(r, endpoint: remoteEndpoint)
+        r.session.stateOverride = { () async throws -> BridgeState in throw BridgeError.http(status: 401) }
+        await r.session.refresh()
+        st.flush()
+        XCTAssertNil(st.readList(endpoint: key), "令牌失效：缓存已清")
+        try? FileManager.default.removeItem(at: st.root)
+    }
+}
+

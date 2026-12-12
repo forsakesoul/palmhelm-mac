@@ -55,7 +55,7 @@ extension MacSession {
     }
 
     func setSpaceGroupPinned(_ sectionId: String, _ pinned: Bool) {
-        guard let id = SpaceOrderSession.groupId(sectionId: sectionId) else { return }
+        guard restoredRail == nil, let id = SpaceOrderSession.groupId(sectionId: sectionId) else { return }
         spaceDocument.state = SpaceOrderReducer.reduce(spaceDocument.state, pinned ? .pin(id) : .unpin(id))
         persistSpaceOrder()
     }

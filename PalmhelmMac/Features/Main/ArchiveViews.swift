@@ -30,7 +30,7 @@ struct HistoricalRowView: View, Equatable {
         }
         .buttonStyle(.plain).padding(.horizontal, 6)
         .contextMenu {
-            if row.canArchive {
+            if row.canArchive && !row.readOnly {
                 Button("归档", systemImage: "archivebox") { session.performArchiveAction(.archive, id) }
                 Button("删除…", systemImage: "trash", role: .destructive) { confirmDelete = true }
             }
@@ -64,8 +64,10 @@ struct ArchivedThreadsWindow: View {
                     }
                     .tag(a.id)
                     .contextMenu {
-                        Button("恢复到目标栏", systemImage: "arrow.uturn.backward") { session.performArchiveAction(.restore, a.id) }
-                        Button("删除…", systemImage: "trash", role: .destructive) { pendingDelete = a.id }
+                        if session.restoredRail == nil {
+                            Button("恢复到目标栏", systemImage: "arrow.uturn.backward") { session.performArchiveAction(.restore, a.id) }
+                            Button("删除…", systemImage: "trash", role: .destructive) { pendingDelete = a.id }
+                        }
                     }
                 }
             }

@@ -66,13 +66,19 @@ struct InboxSidebar: View {
                     }
                     .padding(.bottom, 10)
                     // 同步骨架显示期间，底下的内容只保留布局占位：不绘制、不进辅助功能树、不接收点按（谓词与下面的 overlay 完全相同），骨架才是一个独立加载元素。
-                    .opacity(session.state == nil && session.link == .connecting ? 0 : 1)
-                    .allowsHitTesting(!(session.state == nil && session.link == .connecting))
-                    .accessibilityHidden(session.state == nil && session.link == .connecting)
+                    .opacity(showsSkeleton ? 0 : 1)
+                    .allowsHitTesting(!showsSkeleton)
+                    .accessibilityHidden(showsSkeleton)
                 }
-                .overlay(alignment: .topLeading) { // 同步中的列表骨架铺满视口（不进滚动内容，不造假滚动高度）
-                    if session.state == nil, session.link == .connecting {
-                        SkeletonRows(label: String(localized: "正在同步"), fill: true, style: .sidebar).padding(.horizontal, 12).allowsHitTesting(false)
+                .overlay(alignment: .bottomLeading) { // 显示上次列表期间的提示：浮在底部，不占行高，消失时列表不位移（#202）
+                    if showsRestoredUpdating {
+                        Text("正在更新").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                            .padding(.horizontal, 8).padding(.vertical, 3).background(PalmhelmTheme.card2.opacity(0.85), in: Capsule()).padding(8).allowsHitTesting(false)
+                    }
+                }
+                .overlay(alignment: .topLeading) { // 同步中的列表骨架铺满视口（不进滚动内容，不造假滚动高度）：真实行 + 占位数据（#202）
+                    if showsSkeleton {
+                        SkeletonRowsFill(label: String(localized: "正在同步")) { i in TargetRowView(row: .placeholder(i)) }.padding(.horizontal, 12).allowsHitTesting(false)
                     }
                 }
                 .onChange(of: session.selectedRequest) { _, id in
@@ -109,6 +115,9 @@ struct InboxSidebar: View {
         }
     }
 
+    /// 无实时 state、无落盘列表、正在连接：骨架。有落盘列表时直接显示它（#202）。
+    private var showsSkeleton: Bool { session.state == nil && session.link == .connecting && session.restoredRail == nil }
+    private var showsRestoredUpdating: Bool { session.restoredRail != nil && session.transcriptLink == .connecting }
     private var phase: ConnectionPhase { currentPhase(engine, settings, session) }
     private var connectionLine: String {
         let link = phase.label
@@ -175,7 +184,7 @@ struct InboxContent: View {
             }
         }
         if m.showsEmptyState { // 三区都空才显示一行空态
-            Text(session.link == .connected ? String(localized: "暂时无需处理") : session.link == .connecting ? String(localized: "正在同步待答事项…") : String(localized: "未连接 Bridge，待答事项尚未同步。")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 14).padding(.vertical, 4)
+            Text(session.transcriptLink == .connected ? String(localized: "暂时无需处理") : session.transcriptLink == .connecting ? String(localized: "正在同步待答事项…") : String(localized: "未连接 Bridge，待答事项尚未同步。")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).padding(.horizontal, 14).padding(.vertical, 4)
         }
     }
 }
@@ -301,6 +310,7 @@ struct SpacesContent: View {
                     Menu { spaceGroupMenu(sec, visible: visible) } label: {
                         Image(systemName: "ellipsis.circle").font(.caption)
                     }
+                    .disabled(session.restoredRail != nil)
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
@@ -312,11 +322,11 @@ struct SpacesContent: View {
                 // 拖动整组（只携带组键，不触发会话派发）；放到另一组的标题上即移到它之前（#98）。
                 .draggable(sec.id)
                 .dropDestination(for: String.self) { items, _ in
-                    guard let dragged = items.first else { return false }
+                    guard session.restoredRail == nil, let dragged = items.first else { return false }
                     session.dropSpaceGroup(dragged, before: sec.id)
                     return true
                 }
-                .contextMenu { spaceGroupMenu(sec, visible: visible) }
+                .contextMenu { if session.restoredRail == nil { spaceGroupMenu(sec, visible: visible) } }
                 .accessibilityActions {
                     Button(session.isSpaceGroupPinned(sec.id) ? String(localized: "取消置顶") : String(localized: "置顶")) { session.setSpaceGroupPinned(sec.id, !session.isSpaceGroupPinned(sec.id)) }
                     if session.spaceCanMove(sec.id, delta: -1, visible: visible) { Button("上移") { moveSpace(sec.id, -1) } }
@@ -430,11 +440,13 @@ struct TargetRowView: View, Equatable {
         }
         .buttonStyle(.plain).padding(.horizontal, 6)
         .contextMenu {
-            Button(r.pinned ? String(localized: "取消钉住") : String(localized: "钉住（收件箱置顶）")) { session.setPinned(r.id, !r.pinned) }
-            Button("标为未读") { session.markUnread(r.id) }
-            if r.canArchive {
-                Button("归档", systemImage: "archivebox") { session.performArchiveAction(.archive, r.id) }
-                Button("删除…", systemImage: "trash", role: .destructive) { confirmDelete = true }
+            if !r.readOnly { // 落盘恢复的行不提供动作，等实时 state（#202；不读 session 状态，行才不会随 state 重建）
+                Button(r.pinned ? String(localized: "取消钉住") : String(localized: "钉住（收件箱置顶）")) { session.setPinned(r.id, !r.pinned) }
+                Button("标为未读") { session.markUnread(r.id) }
+                if r.canArchive {
+                    Button("归档", systemImage: "archivebox") { session.performArchiveAction(.archive, r.id) }
+                    Button("删除…", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                }
             }
         }
         .confirmationDialog("删除这个历史会话？", isPresented: $confirmDelete, titleVisibility: .visible) {

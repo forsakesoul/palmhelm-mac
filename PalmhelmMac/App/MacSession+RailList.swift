@@ -34,6 +34,16 @@ struct RailRow: Equatable, Identifiable {
     var backgroundLabel: String? = nil
     /// 删除确认的说明随模式变化；放在展示值里，行视图不必读 session 状态（否则每个 targets 帧都会让行重建）。
     var deleteMessage = ""
+    /// 来自落盘缓存的展示行：不提供钉住 / 标未读 / 归档 / 删除（等实时 state，#202）。
+    var readOnly = false
+}
+
+extension RailRow {
+    /// 列表首屏骨架用的占位行：与真实行同一个视图，尺寸同源（#202）。
+    static func placeholder(_ i: Int) -> RailRow {
+        RailRow(id: "placeholder-\(i)", title: "placeholder-title", badgeText: "PH", badgeRole: nil, badgeColorSource: "placeholder", identityLine: "placeholder identity", modelShort: nil, modelAccessibility: nil,
+                place: "workspace › tab", branch: nil, selected: false, current: false, pending: 0, activity: .idle, workingSince: nil, pinned: false, canArchive: false, readOnly: true)
+    }
 }
 
 /// 已不在登记表中的历史目标：只能展示标题。
@@ -45,6 +55,7 @@ struct HistoricalRailRow: Equatable, Identifiable {
     /// 删除确认的说明随模式变化；放在展示值里，行视图不必读 session 状态（否则每个 targets 帧都会让行重建）。
     var deleteMessage = ""
     var selected = false
+    var readOnly = false
 }
 
 struct RailSnapshot: Equatable {
@@ -90,6 +101,8 @@ extension MacSession {
     /// 视图消费的目标栏。范围不符时返回空目录，而不是旧连接的行。
     var railSnapshot: RailSnapshot {
         let stored = railStore
+        // 冷启动（#202）：实时快照尚未发布前显示落盘列表；不伪造 scope（railBridgeId 首个 state 前只是 "local"）。
+        if let restored = restoredRail, !(state != nil && stored.scope == railScope) { return restored }
         return stored.scope == railScope ? stored : RailSnapshot(scope: railScope)
     }
 
@@ -204,13 +217,21 @@ extension MacSession {
         var next = railStore
         for (id, var row) in next.rows { row.selected = railSelected(id); next.rows[id] = row }
         for (id, var row) in next.historical { row.selected = railSelected(id); next.historical[id] = row }
+        if var r = restoredRail { // 恢复期间点行：高亮跟着走（恢复的行是只读展示，但选中位照常）
+            for (id, var row) in r.rows { row.selected = railSelected(id); r.rows[id] = row }
+            for (id, var row) in r.historical { row.selected = railSelected(id); r.historical[id] = row }
+            restoredRail = r
+        }
         publishRail(next)
     }
 
     /// 只有展示值不等才写可观察输出：无关的 observation.t 帧在这里被吸收。
     func publishRail(_ next: RailSnapshot) {
+        // 恢复的显示在实时快照到达的这一帧就要退场，即使快照与现有 railStore 相等（0 个 target 的 Bridge）：放在相等判断之前。
+        if restoredRail != nil, state != nil, next.scope == railScope { restoredRail = nil }
         guard next != railStore else { return }
         railProbe.publishes += 1
         railStore = next
+        scheduleLastSeenListSave()
     }
 }

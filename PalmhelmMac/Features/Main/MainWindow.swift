@@ -32,8 +32,8 @@ struct MainWindow: View {
     var body: some View {
         NavigationStack {
             HStack(spacing: 0) {
-                if page.wrappedValue == .conversation, session.state == nil, phase != .connected {
-                    // 首份权威 state 到达前不露出两栏空壳：整窗只显示启动状态（失败时给设置入口）
+                if page.wrappedValue == .conversation, session.state == nil, session.restoredRail == nil, phase != .connected {
+                    // 首份权威 state 到达前不露出两栏空壳：整窗只显示启动状态（失败时给设置入口）；有落盘列表时直接显示两栏（#202）
                     LaunchView(phase: phase, keychainStalled: settings.keychainStalled).transition(.opacity)
                 } else if page.wrappedValue == .conversation { // 用量页是全局视图，不需要侧栏
                     if showsSidebar {
@@ -233,10 +233,6 @@ private struct ThreadColumn: View {
     @State private var holdUnfolded: Set<String> = []
     /// 离开底部后又有新消息：显示「↓ 回到最新」。
     @State private var hasNewBelow = false
-    /// 骨架确认后已在界面上的块：之后新增的块才淡入（#88 S4）。
-    @State private var knownIds: Set<String> = []
-    /// knownIds 所属的线程：挂载首帧 knownIds 尚未记录（为空）时不让整列淡入（#199）。
-    @State private var knownFor: String?
     @State private var mount = TranscriptMountPlan()
     private var mode: Int { session.threadMode }
     /// 头部必须显示的其它条件：派发 sheet / 说明 / 反馈、窗口被遮挡 / 最小化、终端页。
@@ -279,6 +275,9 @@ private struct ThreadColumn: View {
                     .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { old, new in
                         observeThreadGeometry(old, new)
                         autoLoadOlderAtTop(old, new, proxy, threadId)
+                        if ThreadFollow.followsOnGeometry(oldContainer: old.containerSize, newContainer: new.containerSize, oldContentHeight: old.contentSize.height, newContentHeight: new.contentSize.height) {
+                            followBottomNow(proxy, threadId) // 同帧贴底：等 16ms 排队会让正文先位移一帧以上
+                        }
                     }
                     .onScrollPhaseChange { _, phase in chrome.phaseChanged(to: HeaderCollapsePhase(phase)) }
                     .onPreferenceChange(FooterHeightKey.self) { footerHeight = $0 }
@@ -290,7 +289,7 @@ private struct ThreadColumn: View {
                     }
                     .onAppear { // 从搜索进入（或重新打开同一命中）时停在命中那条；否则由最新页接管
                         session.markSeen(threadId)
-                        if let l = session.located, l.threadId == threadId { Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } }
+                        if let l = session.located, l.threadId == threadId { stuck = false; Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } } // 定位命中先脱离贴底，否则会被贴底拉回
                         applyIssueTaskReveal(proxy, threadId) // 新挂载的线程：意图仍有效时同样定位（M2 §5）
                         Task { await session.loadTranscriptLatest(threadId) }
                         threadVisible = true; syncTranscriptActivity(threadId)
@@ -298,7 +297,7 @@ private struct ThreadColumn: View {
                     .onChange(of: session.sent) { _, _ in autoRestore() } // eventKey 可能晚于拒绝回执到达，两者任一变化都检查
                     .onChange(of: threadId) { _, id in // 切线程：贴底重新开始，旧的排队滚底失效（S2）
                         stuck = true; followTask?.cancel(); followTask = nil
-                        expandedItems = []; holdUnfolded = []; knownIds = []; knownFor = nil // 展开、保留与淡入状态按线程重来
+                        expandedItems = []; holdUnfolded = [] // 展开与保留状态按线程重来
                         session.markSeen(id); Task { await session.loadTranscriptLatest(id) }
                         syncTranscriptActivity(id)
                     }
@@ -332,7 +331,7 @@ private struct ThreadColumn: View {
                             .buttonStyle(.plain).frame(minHeight: 28).accessibilityLabel("回到最新记录").padding(.bottom, footerHeight + 8)
                         }
                     }
-                    .onChange(of: session.located) { _, l in if let l, l.threadId == threadId { proxy.scrollTo(l.itemId, anchor: .center) } } // 定位：滚到命中并居中
+                    .onChange(of: session.located) { _, l in if let l, l.threadId == threadId { stuck = false; proxy.scrollTo(l.itemId, anchor: .center) } } // 定位：滚到命中并居中
                     .onChange(of: session.issueTaskReveal) { _, _ in applyIssueTaskReveal(proxy, threadId) }
                     .onChange(of: visibleItemCount(threadId)) { _, _ in applyIssueTaskReveal(proxy, threadId) }
                     .onDisappear { threadVisible = false; syncTranscriptActivity(threadId) }
@@ -359,6 +358,7 @@ private struct ThreadColumn: View {
             folded: !shownFull,
             expansion: session.transcriptExpansions[MacSession.expansionKey(threadId, item.id)],
             expand: {
+                stuck = false // 展开长消息后内容变高，脱离贴底，避免被同帧贴底拉走
                 expandedItems.insert(item.id)
                 session.beginTranscriptExpansion(threadId, item)
             },
@@ -383,7 +383,9 @@ private struct ThreadColumn: View {
             PaperDivider()
             switchPrompt(threadId) // 目标切换的结果 / 多候选（迟到的候选也能选）
             // 发送目标与判定一致：绑定线程走飞书绑定；agent 名可直达的其他线程走「派给」（不改绑定）；其余非绑定线程只给切换入口，不给输入框。
-            if let t = target, SendGuard.targetReadOnly(t), directAgent(threadId) != nil || session.state?.binding?.targetId == t.id {
+            if session.footerRestoring {
+                restoringComposer // 恢复期没有 state：目标、权限都未知，只给同高的禁用输入区，不说原因（与 iPhone 同口径）
+            } else if let t = target, SendGuard.targetReadOnly(t), directAgent(threadId) != nil || session.state?.binding?.targetId == t.id {
                 // #140：这条消息实际要发往的目标是只读（运行在普通终端的会话）：只给一行说明，不给输入框与切换入口
                 Text(SendGuard.plainTargetNote).font(.callout).foregroundStyle(PalmhelmTheme.secondaryText).lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -419,7 +421,7 @@ private struct ThreadColumn: View {
                 composer(t, direct: nil)
             }
             // 只读是身份，不是某个状态：与上面任何一种并存，说明为什么操作是灰的（A1-110 F3）
-            if !session.canControl {
+            if session.showsReadOnlyNote { // 身份要等 state 里有 device 才能判断，冷启动连接中不闪
                 Label("这台 Mac 为只读：可以浏览记录，不能发送或操作", systemImage: "lock").font(.caption).foregroundStyle(PalmhelmTheme.warn)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 8)
             }
@@ -454,6 +456,7 @@ private struct ThreadColumn: View {
         case .resumeLatest:
             Task { await session.jumpToLatestTranscript(threadId) }
         case .showNewerRows:
+            stuck = false // 窗口底部本地下移后要停在新露出的第一行，不能被同帧贴底拉到新窗口底部
             guard let anchor = session.transcripts[threadId]?.showNewerRows() else { return }
             let locate = session.locateGen
             let snapshot = session.transcripts[threadId]?.snapshot
@@ -475,12 +478,12 @@ private struct ThreadColumn: View {
         VStack(alignment: .leading, spacing: 10) {
             MacChromeSpacer(chrome: chrome) // 头部叶子的固定占位（高 H，不随进度变）
             transcriptBody(threadId, target: target, proxy: proxy)
-        Color.clear.frame(height: 1).id("bottom").task(id: mountKey(threadId)) { await stageMount(proxy, threadId) } // 分帧挂载（#202）
+        // 锚点自带 16pt 底内边距（1+16），让 scrollTo("bottom") 与 defaultScrollAnchor(.bottom) 落在同一个底部，否则每次跟随都比自然底部低 16pt
+        Color.clear.frame(height: 17).id("bottom").task(id: mountKey(threadId)) { await stageMount(proxy, threadId) } // 分帧挂载（#202）
         }
-        .padding(16)
+        .padding([.horizontal, .top], 16)
         .palmhelmAnimation(session.rows(for: threadId).map(\.id), quick: true)
         // 骨架门禁与淡入状态挂在消息区 VStack 上（不在 ScrollView 修饰链里）：整条链过长会触发类型推断超时（#199）。
-        .onChange(of: session.transcriptSettled(threadId)) { _, settled in if settled { markKnownItems(threadId) } }
     }
     .defaultScrollAnchor(.bottom) // 打开对话直接停在最新一条，不用手动滑到底
     .id(threadId) // 换线程重建滚动视图，锚点重新生效
@@ -536,7 +539,8 @@ private struct ThreadColumn: View {
                 if mount.isDone(for: threadId) { TranscriptTopMarker(thread: t) { loadOlderKeepingPosition(proxy, threadId) } }
                 // owner 操作按发起位置（transcript 条目锚）渲染，原发送时间与位置不因结果到达而改变；一次投影，数据变化才重算。
                 let ownerPlacement = session.ownerPlacement(threadId: threadId, visibleItemIds: Set(t.visibleItems.map(\.id)))
-                ForEach(mountedItems(t, threadId)) { item in itemRow(item, threadId, proxy)
+                let fadeOrder = TranscriptFade.index(t.items.map(\.id))
+                ForEach(mountedItems(t, threadId)) { item in itemRow(item, threadId, proxy, fadeOrder)
                     ForEach(ownerPlacement.after[item.id] ?? []) { m in echoRow(m) } }
                 // 尾部一次投影（#89 片 B）：期限行 + 补行 + 本机回显按实际行集合去重；历史 / 定位窗为空。回显的显示规则在 MacSession.pendingEchoes。
                 let tail = session.threadTail(threadId: threadId)
@@ -561,7 +565,7 @@ private struct ThreadColumn: View {
     /// 视口 overlay（#202）：骨架门禁沿原文案；无缓存且首读超时 → 「还没读到会话记录」+ 重试；有缓存后台更新 → 左下角小字，不在滚动内容里。
     @ViewBuilder private func threadStateOverlay(_ threadId: String) -> some View {
         let state = session.transcriptContentState(threadId)
-        if state == .noContentRetry, !session.transcriptSettled(threadId) {
+        if state == .noContentRetry, !session.transcriptSettledForDisplay(threadId) {
             ZStack {
                 PalmhelmTheme.pageBackground
                 VStack(spacing: 10) {
@@ -570,6 +574,7 @@ private struct ThreadColumn: View {
                 }
             }
         } else if session.transcriptShowsSkeleton(threadId) {
+            let _ = { session.threadRenderProbe.skeletons += 1 }()
             ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在打开会话")).padding(16) }
         } else if session.rows(for: threadId).isEmpty, session.transcripts[threadId]?.status != .ok, session.link == .connecting {
             ZStack { PalmhelmTheme.pageBackground; SkeletonThread(userBubble: PalmhelmTheme.bubbleMe, card: PalmhelmTheme.bubbleAgent, metrics: .mac, label: String(localized: "正在同步对话")).padding(16) }
@@ -581,9 +586,10 @@ private struct ThreadColumn: View {
     }
 
     /// 一条会话记录行（含淡入判定）；拆出以免 ScrollView 修饰链整体超出类型推断时限（#199 / #202）。
-    @ViewBuilder private func itemRow(_ item: TranscriptItem, _ threadId: String, _ proxy: ScrollViewProxy) -> some View {
+    @ViewBuilder private func itemRow(_ item: TranscriptItem, _ threadId: String, _ proxy: ScrollViewProxy, _ fadeOrder: [String: Int]) -> some View {
         let _ = MacRenderCounter.bump("row")
-        let fade = TranscriptFade.enabled(settled: session.transcriptSettled(threadId), knownFor: knownFor, threadId: threadId, knownIds: knownIds, itemId: item.id)
+        let fade = TranscriptFade.enabled(settled: session.transcriptSettled(threadId), baseline: session.transcriptFadeBaseline[threadId], order: fadeOrder, itemId: item.id)
+        let _ = { if fade { session.threadRenderProbe.fadeIns += 1 } }()
         TranscriptItemRow(item: item, highlight: session.located?.highlight(for: threadId), agentWorking: session.targetWorking(threadId), linkedCommand: session.linkedCommand(item.receipt), status: session.recordStatus(item.receipt), folding: foldingFor(item, threadId: threadId, proxy: proxy))
             .id(item.id).palmhelmReveal().modifier(FadeInOnAppear(enabled: fade))
     }
@@ -609,16 +615,10 @@ private struct ThreadColumn: View {
         contentMounted(proxy, threadId)
     }
 
-    /// 骨架确认后：确认时已在界面上的块不淡入（#88 S4），之后新增的才淡入；knownFor 让挂载首帧不整列淡入（#199）。
-    private func markKnownItems(_ threadId: String) {
-        knownIds = Set(session.transcripts[threadId]?.items.map(\.id) ?? []) // 全部条目：分帧里后挂载的行也算已知，不淡入（#202 M4）
-        knownFor = threadId
-    }
-
     /// 骨架结束、消息行挂载后补一次定位 / 贴底（#199）：304 时 items 不变，onChange(items.last) 不会触发；
     /// located 先于内容挂载时，onAppear / onChange(located) 的 scrollTo 找不到目标，由这里补上。
     private func contentMounted(_ proxy: ScrollViewProxy, _ threadId: String) {
-        if let l = session.located, l.threadId == threadId { Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } }
+        if let l = session.located, l.threadId == threadId { stuck = false; Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } } // 定位命中先脱离贴底，否则会被贴底拉回
         else { followBottom(proxy, threadId) }
     }
 
@@ -691,14 +691,25 @@ private struct ThreadColumn: View {
         followTask?.cancel()
         followTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(16))
-            guard !Task.isCancelled, ThreadFollow.runsQueued(stuck: stuck, pinnedHit: session.transcripts[threadId]?.pinnedHit, threadMode: session.threadMode, selectedThread: session.selectedThread, threadId: threadId) else { return }
+            guard !Task.isCancelled, canFollowNow(threadId) else { return }
             proxy.scrollTo("bottom", anchor: .bottom)
         }
     }
 
+    private func canFollowNow(_ threadId: String) -> Bool {
+        ThreadFollow.runsQueued(stuck: stuck, pinnedHit: session.transcripts[threadId]?.pinnedHit, threadMode: session.threadMode, selectedThread: session.selectedThread, threadId: threadId)
+    }
+
+    /// 几何变化（视口 / 内容高度）时立即贴底，守卫与排队版相同；取消已排队的那次，避免晚到的重复滚动。
+    private func followBottomNow(_ proxy: ScrollViewProxy, _ threadId: String) {
+        guard !userScrolling, canFollowNow(threadId) else { return } // 几何回调与 trackScroll 同帧顺序不定：用户刚开始上翻的那一帧不能被贴底吃掉
+        followTask?.cancel(); followTask = nil
+        proxy.scrollTo("bottom", anchor: .bottom)
+    }
+
     /// 历史会话没有 TargetSummary：用侧边栏行的标题（整理记录里的 title），没有再回落「对话」（#305）。
     private func threadTitle(_ threadId: String, _ target: TargetSummary?) -> String {
-        target == nil ? (session.railSnapshot.historical[threadId]?.title ?? ThreadIdentity.conversationTitle(nil)) : ThreadIdentity.conversationTitle(target)
+        target == nil ? (session.railSnapshot.historical[threadId]?.title ?? session.railSnapshot.rows[threadId]?.title ?? ThreadIdentity.conversationTitle(nil)) : ThreadIdentity.conversationTitle(target)
     }
 
     /// 线程头部（#112 方案 A）= 常驻行 `threadTitleRow` + 可收起行 `threadHeader`。
@@ -712,6 +723,9 @@ private struct ThreadColumn: View {
             if canShowTerminal {
                 PalmhelmSegmentedPicker(title: "视图", options: [(0, ScreenCopy.tabChat), (1, ScreenCopy.tabTerminal)], selection: Binding(get: { session.threadMode }, set: { session.threadMode = $0 }), segmentWidth: 72)
                     .labelsHidden().fixedSize().frame(minHeight: 28).layoutPriority(2).accessibilitySortPriority(2)
+            } else if session.footerRestoring { // 恢复期占位：与实时态同高，避免实时数据到达时标题行变高
+                PalmhelmSegmentedPicker(title: "视图", options: [(0, ScreenCopy.tabChat), (1, ScreenCopy.tabTerminal)], selection: .constant(0), segmentWidth: 72)
+                    .labelsHidden().fixedSize().frame(minHeight: 28).hidden().accessibilityHidden(true)
             }
         }
         .accessibilityElement(children: .contain)
@@ -722,11 +736,11 @@ private struct ThreadColumn: View {
     @ViewBuilder private func threadMoreMenu(_ threadId: String, target: TargetSummary?) -> some View {
         Menu {
             Button("派发任务…") { threadIssueShown = true }.disabled(!session.isPaired) // 只读设备可浏览；预览与确认仍由 sheet 的门禁控制
-            if !session.canControl { Text("此设备只有查看权限，不能派发任务") }
+            if session.showsReadOnlyNote { Text("此设备只有查看权限，不能派发任务") }
             // 只读设备也能查看；不包在 canControl 禁用里。
             Button("消息账本") { ledger = session.ledgerScope(threadId) }.disabled(session.ledgerScope(threadId) == nil)
             Button("重命名对话…") { threadRenameScope = session.titleScope(threadId); threadRenameShown = true }.disabled(!session.canControl)
-            if !session.canControl { Text("此设备只有查看权限，不能改名") }
+            if session.showsReadOnlyNote { Text("此设备只有查看权限，不能改名") }
             if let t = target {
                 // 对象是这个线程自己（稳定 targetId），与飞书当前绑定无关；只读 / 离线 / 暂停时禁用并给原因。
                 Divider()
@@ -786,6 +800,17 @@ private struct ThreadColumn: View {
                     ViewThatFits(in: .horizontal) {
                         threadStatusRow(t, compactReveal: false)
                         threadStatusRow(t, compactReveal: true)
+                    }
+                } else if session.footerRestoring { // 恢复期：与状态行同一个组件、同高，只说「正在更新」，不下「已不在列表」的结论
+                    HStack(spacing: 8) {
+                        ThreadHeaderBar(statusText: String(localized: "正在更新"), statusTone: PalmhelmTheme.secondaryColorText, durationText: nil, modelText: nil)
+                        Spacer(minLength: 12)
+                        // 隐藏占位：与 threadStatusRow 的右侧按钮同结构，实时数据到达时头部不变高
+                        HStack(spacing: 8) {
+                            ThreadDetailsButton(details: [])
+                            Button {} label: { Label("在 Herdr 中显示", systemImage: "arrow.up.forward.app").labelStyle(CompactRevealLabelStyle(compact: false)) }
+                        }
+                        .hidden().accessibilityHidden(true)
                     }
                 } else {
                     Text("这个目标已不在 Bridge 的列表里").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
@@ -920,6 +945,20 @@ private struct ThreadColumn: View {
     }
 
     /// 输入区：直达线程额外说明飞书现在发给谁，并给次要动作「把飞书也切到这里」。
+    /// 恢复期的底栏：与 composer 同一个输入框外框与发送按钮位置，全部禁用；state 到达后换成真 composer，高度不跳。
+    private var restoringComposer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // 恢复期不知道 Bridge 是否支持发送时机，按支持预留这一行：实时到达时真入口占这个位置，正文不被顶上去；旧 Bridge 到达后缩回算新数据。
+            ComposerSendOptionsEntry(text: String(localized: "发送方式：普通发送"), open: false, choice: nil) {}.hidden().accessibilityHidden(true)
+            HStack(alignment: .bottom, spacing: 8) {
+                ComposerView(draft: .constant(""), attachments: .constant([]), enabled: false, placeholder: "", onSubmit: {}, onError: { _ in }, scope: "restoring", gate: composerGate)
+                    .palmhelmComposerFrame()
+                SendControls(busy: false, canSubmit: false, menuShown: false, steer: .unknown, onPrimary: {}, onChoose: { _ in })
+            }
+        }
+        .padding(12)
+    }
+
     @ViewBuilder private func composer(_ t: TargetSummary, direct agent: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if let key = session.identityPauseKey(t.id) {
@@ -1039,7 +1078,7 @@ private struct ThreadColumn: View {
 
 
     /// 把业务被拒的发送恢复到输入框：正文与缩略图（附件文件仍在）。
-    private var canEdit: Bool { ComposerRules.canEdit(canControl: session.canControl, busy: busy) }
+    private var canEdit: Bool { ComposerRules.canEdit(canControl: session.canControl, busy: busy) && session.restoredRail == nil } // 落盘恢复期间不能发送（#202）
 
     private func restore(_ m: MacSession.Sent) {
         guard let threadId else { return }

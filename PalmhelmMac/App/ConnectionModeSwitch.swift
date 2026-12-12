@@ -95,9 +95,11 @@ final class ConnectionModeSwitcher {
     /// 离开远程连接：先固定旧客户端，再作废会话代次，尽力自撤，最后清会话。返回自撤是否确认成功（无远程凭据时为 true）。
     private func leaveRemote() async -> Bool {
         let old = session.currentClient(timeout: 5) // 固定旧 Mac 的客户端，之后会话被清空也不影响自撤
+        let cacheKey = LastSeenStore.endpointKey(session.endpoint) // 离开远程 = 这台 Mac 的缓存作废：在 stopStream / forget 之前取 key（#202；断开与切回本机共用）
         session.stopStream()
         var confirmed = true
         if let old { confirmed = await deleteSelf(old) }
+        session.wipeLastSeen(endpoint: cacheKey)
         session.forget()
         notch?.resetConnection()
         return confirmed

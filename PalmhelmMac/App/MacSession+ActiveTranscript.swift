@@ -49,6 +49,7 @@ extension MacSession {
     /// 设置激活线程：视图前台可见时传入线程 ID；切走、后台、失焦或连接换代时传 nil（立即停止，之前的结果不再采纳）。
     func setTranscriptActive(_ id: String?) {
         if let id, id == activeTranscriptThread, activeTranscriptTask != nil { return } // 同一线程重复设置：不重启节拍
+        if let leaving = activeTranscriptThread { saveLastSeenTranscript(leaving) } // 离开会话时补写（内容没变也只是同一份覆盖）
         activeTranscriptTask?.cancel()
         activeTranscriptTask = nil
         firstReadTask?.cancel()
@@ -61,7 +62,9 @@ extension MacSession {
             return
         }
         let token = transcriptActivation.activate(id)
+        transcriptFadeBaseline[id] = nil; transcriptFadePending = nil // 新激活：基线重来，确认之前不淡入
         activeTranscriptThread = id
+        restoreLastSeenTranscriptIfNeeded(id) // 内存没有时读盘：点击当帧就有上次正文（hasMore=false，不上翻）
         touchTranscript(id)
         enforceTranscriptMemoryCap()
         armFirstReadDeadline(token)
@@ -112,11 +115,16 @@ extension MacSession {
         return transcriptConfirmedToken == current
     }
 
+    /// 失焦 / 非活跃时（无激活）最近一次确认的线程按已同步显示，与 transcriptShowsSkeleton 口径一致；否则界面会常驻「正在更新」直到重新聚焦。
+    func transcriptSettledForDisplay(_ id: String) -> Bool {
+        transcriptSettled(id) || (transcriptActivation.current == nil && transcriptConfirmedToken?.targetId == id)
+    }
+
     /// 视图按它渲染（#202 M2）。
     func transcriptContentState(_ id: String) -> TranscriptPresentation.ContentState {
         let t = transcripts[id]
         let expired = transcriptFirstReadExpired != nil && transcriptFirstReadExpired == transcriptActivation.current && transcriptActivation.current?.targetId == id
-        return TranscriptPresentation.contentState(connected: link == .connected, settled: transcriptSettled(id), status: t?.status,
+        return TranscriptPresentation.contentState(link: transcriptLink, settled: transcriptSettledForDisplay(id), status: t?.status,
                                                    hasContent: t?.items.isEmpty == false, stale: t?.stale == true, firstReadExpired: expired)
     }
 
@@ -124,7 +132,7 @@ extension MacSession {
     /// 没有内存缓存（非 .ok）时才显示骨架直到首个应答；有缓存的线程（含 A→B→A 切回）先显示缓存并后台更新（#202）。transcriptSettled 的语义不变（淡入、knownIds、打字显现仍用它）。
     /// transcriptConfirmedToken 只在确认时被替换、不随停用清空，所以它的 targetId 就是“最近一次确认的线程”。
     func transcriptShowsSkeleton(_ id: String) -> Bool {
-        TranscriptPresentation.showsSkeleton(targetId: id, connected: link == .connected, current: transcriptActivation.current, confirmed: transcriptConfirmedToken, status: transcripts[id]?.status)
+        TranscriptPresentation.showsSkeleton(targetId: id, link: transcriptLink, current: transcriptActivation.current, confirmed: transcriptConfirmedToken, status: transcripts[id]?.status)
     }
 
     // MARK: 最新页与更早页
@@ -187,16 +195,27 @@ extension MacSession {
             markTranscriptDirty(id) // 激活已变或快照失效：不采纳；前台可见时补拉
             return true
         }
-        if transcriptConfirmedToken != ticket.activation { transcriptConfirmedToken = ticket.activation }
+        let confirming = transcriptConfirmedToken != ticket.activation
+        if confirming { transcriptConfirmedToken = ticket.activation }
+        // 基线只在 .page / 304 之后记（同一次主线程修改里，缓存与首个应答带来的行都不淡入，#202）；确认走失败时挂起，等同一次激活的第一个成功应答。
+        var recordBaseline = false
+        defer {
+            if recordBaseline { transcriptFadeBaseline[id] = TranscriptFadeBaseline(items: transcripts[id]?.items ?? []); transcriptFadePending = nil }
+            else if confirming { transcriptFadePending = ticket.activation }
+        }
+        let pending = transcriptFadePending == ticket.activation
         switch result {
         case .success(.notModified):
             // 304 只对应当前已采纳的那一页：核验通过即确认已同步，清除陈旧标记（F4）；否则补拉
-            if let tag = ticket.etag, transcripts[id]?.validator(for: ticket.receipt) == tag { updateTranscript(id) { $0.markFresh() } } else { markTranscriptDirty(id) }
+            if let tag = ticket.etag, transcripts[id]?.validator(for: ticket.receipt) == tag { updateTranscript(id) { $0.markFresh() }; recordBaseline = confirming || pending } else { markTranscriptDirty(id) }
         case .success(.page(let page, let etag)):
             // 后补关联与页正文由 Kit 一并采纳（见 applyLatest）；ETag 绑定发起时的声明形状。
             updateTranscript(id) { _ = $0.applyLatest(page, snapshot: ticket.snapshot, etag: etag, shape: ticket.receipt) }
             pruneExpansions(for: id)
             touchTranscript(id)
+            restoredTranscriptIds.remove(id)
+            recordBaseline = confirming || pending
+            if confirming { saveLastSeenTranscript(id) } // 首个应答 settle 后写一次；之后在离开会话时补写
         case .failure(let error):
             // 已有内容时保留并标记陈旧（可重试）；没有内容时显示失败
             if transcripts[id]?.items.isEmpty ?? true { transcripts[id]?.status = .failed(Self.transcriptFailureText(error)) } else { transcripts[id]?.markStale() }
@@ -375,8 +394,9 @@ extension MacSession {
     }
 
     /// 整线程丢弃（仅非当前、且没有在途请求的线程）：其展开一并移除；再次打开时从最新页重来。
-    private func dropTranscript(_ id: String) {
+    func dropTranscript(_ id: String) {
         transcripts[id] = nil
+        transcriptFadeBaseline[id] = nil // 随缓存淘汰
         transcriptLastUsed[id] = nil
         for key in transcriptExpansions.keys where key.hasPrefix(id + "|") { transcriptExpansions[key] = nil }
     }
