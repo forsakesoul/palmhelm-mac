@@ -120,6 +120,13 @@ extension MacSession {
         TranscriptPresentation.isSettledForDisplay(targetId: id, current: transcriptActivation.current, confirmed: transcriptConfirmedToken)
     }
 
+    /// 正文顶部“无法更新，显示的是上次内容”：与 contentState 同一来源，连接中（即使读失败过）只显示「正在更新」。
+    func transcriptShowsStaleNote(_ id: String) -> Bool { transcriptContentState(id) == .staleCached }
+
+    /// 目标已确认不在 Bridge 列表里（#306），或仍登记但已不在线（窗格已关闭，读取只会得到 agent_absent）时重试没有意义；还没有 state 时不知道，照常给。`online` 缺省（旧 Bridge 不报）按在线处理。
+    static func canRetryRead(target: TargetSummary?, hasState: Bool) -> Bool { !hasState || (target != nil && target?.online != false) }
+    func canRetryRead(_ id: String) -> Bool { Self.canRetryRead(target: state?.targets.first { $0.id == id }, hasState: state != nil) }
+
     /// 视图按它渲染（#202 M2）。
     func transcriptContentState(_ id: String) -> TranscriptPresentation.ContentState {
         let t = transcripts[id]

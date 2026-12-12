@@ -736,6 +736,40 @@ final class LastSeenMacTests: XCTestCase {
         }
     }
 
+    // 头部「正在更新」/ 「未连接」与正文「无法更新」同口径（A1-016/017）。
+    func testRestoringHeaderSaysUpdatingWhileConnectingAndNotConnectedOnceDisconnected() async throws {
+        let s = cold(try await savedStore())
+        s.setCredentialsForTest(endpoint: endpoint, token: "tok")
+        s.link = .notPaired
+        XCTAssertEqual(s.transcriptLink, .connecting)
+        XCTAssertEqual(s.restoringStatusText, "正在更新")
+        s.disconnect(reason: LText("Bridge 已停止"))
+        XCTAssertEqual(s.transcriptLink, .disconnected)
+        XCTAssertEqual(s.restoringStatusText, "未连接")
+    }
+
+    func testStaleNoteFollowsContentStateNotTheRawStaleFlag() async throws {
+        let s = cold(try await savedStore())
+        s.setCredentialsForTest(endpoint: endpoint, token: "tok")
+        var t = TranscriptThread(); t.status = .ok; t.items = [TranscriptItem(id: "a", role: "assistant", text: "正文")]; t.markStale()
+        s.transcripts["t1"] = t
+        s.link = .notPaired
+        XCTAssertEqual(s.transcriptContentState("t1"), .updating)
+        XCTAssertFalse(s.transcriptShowsStaleNote("t1"), "连接中读失败过：只显示「正在更新」，不同时说「无法更新」")
+        s.disconnect(reason: LText("Bridge 已停止"))
+        XCTAssertEqual(s.transcriptContentState("t1"), .staleCached)
+        XCTAssertTrue(s.transcriptShowsStaleNote("t1"))
+    }
+
+    func testCanRetryReadHidesRetryForUnlistedOrOfflineTargets() throws {
+        func target(_ online: String) throws -> TargetSummary { try JSONDecoder().decode(TargetSummary.self, from: Data(#"{"projectName":"p","id":"t0"\#(online),"status":"idle"}"#.utf8)) }
+        XCTAssertTrue(MacSession.canRetryRead(target: nil, hasState: false), "恢复期：不知道，照常给")
+        XCTAssertFalse(MacSession.canRetryRead(target: nil, hasState: true), "目标不在列表（#306）")
+        XCTAssertTrue(MacSession.canRetryRead(target: try target(#","online":true"#), hasState: true))
+        XCTAssertTrue(MacSession.canRetryRead(target: try target(""), hasState: true), "旧 Bridge 不报 online：按在线")
+        XCTAssertFalse(MacSession.canRetryRead(target: try target(#","online":false"#), hasState: true), "最近关闭：目标仍登记但不在线")
+    }
+
     // M1：已配对（钥匙串里有凭据）但引擎不会自己起来：link 停在初值也不能常驻「正在更新」。
     func testPairedButEngineDownDisconnectsInsteadOfShowingUpdatingForever() async throws {
         let s = cold(try await savedStore())
