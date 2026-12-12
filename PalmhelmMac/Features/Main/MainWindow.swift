@@ -456,6 +456,7 @@ private struct ThreadColumn: View {
         case .resumeLatest:
             Task { await session.jumpToLatestTranscript(threadId) }
         case .showNewerRows:
+            stuck = false // 窗口底部本地下移后要停在新露出的第一行，不能被同帧贴底拉到新窗口底部
             guard let anchor = session.transcripts[threadId]?.showNewerRows() else { return }
             let locate = session.locateGen
             let snapshot = session.transcripts[threadId]?.snapshot
