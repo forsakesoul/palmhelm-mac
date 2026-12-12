@@ -36,6 +36,8 @@ struct RailRow: Equatable, Identifiable {
     var deleteMessage = ""
     /// 来自落盘缓存的展示行：不提供钉住 / 标未读 / 归档 / 删除（等实时 state，#202）。
     var readOnly = false
+    /// 落盘的线程标题（对话名）：恢复期头部在没有 TargetSummary 时优先用它。
+    var conversationTitle: String? = nil
 }
 
 extension RailRow {

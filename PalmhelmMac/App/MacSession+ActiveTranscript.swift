@@ -115,9 +115,9 @@ extension MacSession {
         return transcriptConfirmedToken == current
     }
 
-    /// 失焦 / 非活跃时（无激活）最近一次确认的线程按已同步显示，与 transcriptShowsSkeleton 口径一致；否则界面会常驻「正在更新」直到重新聚焦。
+    /// 失焦 / 非活跃时最近一次确认的线程按已同步显示（规则在 Kit）。
     func transcriptSettledForDisplay(_ id: String) -> Bool {
-        transcriptSettled(id) || (transcriptActivation.current == nil && transcriptConfirmedToken?.targetId == id)
+        TranscriptPresentation.isSettledForDisplay(targetId: id, current: transcriptActivation.current, confirmed: transcriptConfirmedToken)
     }
 
     /// 视图按它渲染（#202 M2）。
@@ -200,7 +200,7 @@ extension MacSession {
         // 基线只在 .page / 304 之后记（同一次主线程修改里，缓存与首个应答带来的行都不淡入，#202）；确认走失败时挂起，等同一次激活的第一个成功应答。
         var recordBaseline = false
         defer {
-            if recordBaseline { transcriptFadeBaseline[id] = TranscriptFadeBaseline(items: transcripts[id]?.items ?? []); transcriptFadePending = nil }
+            if recordBaseline { transcriptFadeBaseline[id] = Set((transcripts[id]?.items ?? []).map(\.id)); transcriptFadePending = nil }
             else if confirming { transcriptFadePending = ticket.activation }
         }
         let pending = transcriptFadePending == ticket.activation

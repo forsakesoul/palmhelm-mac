@@ -62,7 +62,7 @@ struct InboxSidebar: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Color.clear.frame(height: 0).id("inbox-top")
                         recommendation
-                        if session.lens == .inbox { InboxContent() } else { SpacesContent() }
+                        if session.displayLens == .inbox { InboxContent() } else { SpacesContent() } // 恢复期按上次保存的视角显示，不改用户的视角偏好
                     }
                     .padding(.bottom, 10)
                     // 同步骨架显示期间，底下的内容只保留布局占位：不绘制、不进辅助功能树、不接收点按（谓词与下面的 overlay 完全相同），骨架才是一个独立加载元素。
@@ -71,8 +71,8 @@ struct InboxSidebar: View {
                     .accessibilityHidden(showsSkeleton)
                 }
                 .overlay(alignment: .bottomLeading) { // 显示上次列表期间的提示：浮在底部，不占行高，消失时列表不位移（#202）
-                    if showsRestoredUpdating {
-                        Text("正在更新").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
+                    if let banner = restoredBanner {
+                        Text(banner == .updating ? String(localized: "正在更新") : String(localized: "未连接 · 以下是上次同步的快照")).font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                             .padding(.horizontal, 8).padding(.vertical, 3).background(PalmhelmTheme.card2.opacity(0.85), in: Capsule()).padding(8).allowsHitTesting(false)
                     }
                 }
@@ -117,7 +117,7 @@ struct InboxSidebar: View {
 
     /// 无实时 state、无落盘列表、正在连接：骨架。有落盘列表时直接显示它（#202）。
     private var showsSkeleton: Bool { session.state == nil && session.link == .connecting && session.restoredRail == nil }
-    private var showsRestoredUpdating: Bool { session.restoredRail != nil && session.transcriptLink == .connecting }
+    private var restoredBanner: LastSeenBanner.Text? { LastSeenBanner.text(restoredShown: session.restoredRail != nil, link: session.transcriptLink) }
     private var phase: ConnectionPhase { currentPhase(engine, settings, session) }
     private var connectionLine: String {
         let link = phase.label

@@ -539,8 +539,8 @@ private struct ThreadColumn: View {
                 if mount.isDone(for: threadId) { TranscriptTopMarker(thread: t) { loadOlderKeepingPosition(proxy, threadId) } }
                 // owner 操作按发起位置（transcript 条目锚）渲染，原发送时间与位置不因结果到达而改变；一次投影，数据变化才重算。
                 let ownerPlacement = session.ownerPlacement(threadId: threadId, visibleItemIds: Set(t.visibleItems.map(\.id)))
-                let fadeOrder = TranscriptFade.index(t.items.map(\.id))
-                ForEach(mountedItems(t, threadId)) { item in itemRow(item, threadId, proxy, fadeOrder)
+                let fading = LastSeenFade.fadingIds(ids: t.items.map(\.id), baseline: session.transcriptFadeBaseline[threadId], settled: session.transcriptSettled(threadId)) // 按完整 items 顺序一次算出
+                ForEach(mountedItems(t, threadId)) { item in itemRow(item, threadId, proxy, fading)
                     ForEach(ownerPlacement.after[item.id] ?? []) { m in echoRow(m) } }
                 // 尾部一次投影（#89 片 B）：期限行 + 补行 + 本机回显按实际行集合去重；历史 / 定位窗为空。回显的显示规则在 MacSession.pendingEchoes。
                 let tail = session.threadTail(threadId: threadId)
@@ -586,9 +586,9 @@ private struct ThreadColumn: View {
     }
 
     /// 一条会话记录行（含淡入判定）；拆出以免 ScrollView 修饰链整体超出类型推断时限（#199 / #202）。
-    @ViewBuilder private func itemRow(_ item: TranscriptItem, _ threadId: String, _ proxy: ScrollViewProxy, _ fadeOrder: [String: Int]) -> some View {
+    @ViewBuilder private func itemRow(_ item: TranscriptItem, _ threadId: String, _ proxy: ScrollViewProxy, _ fading: Set<String>) -> some View {
         let _ = MacRenderCounter.bump("row")
-        let fade = TranscriptFade.enabled(settled: session.transcriptSettled(threadId), baseline: session.transcriptFadeBaseline[threadId], order: fadeOrder, itemId: item.id)
+        let fade = fading.contains(item.id)
         let _ = { if fade { session.threadRenderProbe.fadeIns += 1 } }()
         TranscriptItemRow(item: item, highlight: session.located?.highlight(for: threadId), agentWorking: session.targetWorking(threadId), linkedCommand: session.linkedCommand(item.receipt), status: session.recordStatus(item.receipt), folding: foldingFor(item, threadId: threadId, proxy: proxy))
             .id(item.id).palmhelmReveal().modifier(FadeInOnAppear(enabled: fade))
@@ -709,7 +709,7 @@ private struct ThreadColumn: View {
 
     /// 历史会话没有 TargetSummary：用侧边栏行的标题（整理记录里的 title），没有再回落「对话」（#305）。
     private func threadTitle(_ threadId: String, _ target: TargetSummary?) -> String {
-        target == nil ? (session.railSnapshot.historical[threadId]?.title ?? session.railSnapshot.rows[threadId]?.title ?? ThreadIdentity.conversationTitle(nil)) : ThreadIdentity.conversationTitle(target)
+        target == nil ? (session.railSnapshot.historical[threadId]?.title ?? session.railSnapshot.rows[threadId]?.conversationTitle ?? session.railSnapshot.rows[threadId]?.title ?? ThreadIdentity.conversationTitle(nil)) : ThreadIdentity.conversationTitle(target)
     }
 
     /// 线程头部（#112 方案 A）= 常驻行 `threadTitleRow` + 可收起行 `threadHeader`。

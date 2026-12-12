@@ -11,17 +11,6 @@ import PalmhelmKit
 final class LastSeenStore: @unchecked Sendable {
     static let maxFileBytes = 1 << 20
 
-    /// 单个会话正文的文件格式。
-    struct StoredTranscript: Codable {
-        static let currentSchema = 1
-        var schema = StoredTranscript.currentSchema
-        var targetId: String
-        /// 写入时的 Bridge 身份：读取按它匹配（同端点换了 Bridge 不会读到别人的正文）。
-        var bridgeId: String?
-        var savedAt: Date
-        var items: [TranscriptItem]
-    }
-
     nonisolated let root: URL
     private let queue = DispatchQueue(label: "palmhelm.lastseen", qos: .utility)
     /// 只在 queue 上读写：按端点的最低有效代次，加一个全局的（wipe(nil)）。写入带提交时的代次，低于最低值落盘前丢弃。
@@ -69,7 +58,7 @@ final class LastSeenStore: @unchecked Sendable {
     nonisolated func directory(for endpoint: String) -> URL { root.appendingPathComponent(Self.hash(endpoint), isDirectory: true) }
     nonisolated func listURL(_ endpoint: String) -> URL { directory(for: endpoint).appendingPathComponent("list.json") }
     nonisolated func transcriptURL(_ endpoint: String, _ targetId: String) -> URL {
-        directory(for: endpoint).appendingPathComponent("transcripts", isDirectory: true).appendingPathComponent(Self.hash(targetId, bytes: 16) + ".json")
+        directory(for: endpoint).appendingPathComponent("transcripts", isDirectory: true).appendingPathComponent(LastSeenPaths.transcriptName(targetId))
     }
 
     // MARK: 同步读（启动 / 打开线程时在主线程调用；文件有 1MB 上限）
@@ -83,8 +72,8 @@ final class LastSeenStore: @unchecked Sendable {
     nonisolated func readTranscript(endpoint: String, targetId: String, bridgeId: String?) -> [TranscriptItem]? {
         let url = transcriptURL(endpoint, targetId)
         guard let data = Self.read(url) else { return nil }
-        let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
-        guard let stored = try? d.decode(StoredTranscript.self, from: data), stored.schema <= StoredTranscript.currentSchema, stored.targetId == targetId, stored.bridgeId == bridgeId else { return nil }
+        // Bridge 身份只在这里过滤（单一位置）：会话层只负责算出期望值（LastSeenRestore.expectation）。
+        guard let stored = LastSeenTranscript.decode(data, expectTargetId: targetId), LastSeenRestore.accepts(fileBridgeId: stored.bridgeId, .expect(bridgeId)) else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
         return stored.items
     }
@@ -100,9 +89,8 @@ final class LastSeenStore: @unchecked Sendable {
 
     func writeTranscript(_ items: [TranscriptItem], targetId: String, endpoint: String, bridgeId: String?, generation: Int, now: Date = Date()) {
         queue.async { [self] in
-            let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970
             let url = transcriptURL(endpoint, targetId)
-            guard accepts(generation, endpoint: endpoint), let data = try? e.encode(StoredTranscript(targetId: targetId, bridgeId: bridgeId, savedAt: now, items: items)), data.count <= Self.maxFileBytes, Self.write(data, to: url, root: root) else { dropped += 1; return }
+            guard accepts(generation, endpoint: endpoint), let data = try? LastSeenTranscript(targetId: targetId, bridgeId: bridgeId, savedAt: now, items: items).encoded(), data.count <= Self.maxFileBytes, Self.write(data, to: url, root: root) else { dropped += 1; return }
             evict(in: url.deletingLastPathComponent())
         }
     }

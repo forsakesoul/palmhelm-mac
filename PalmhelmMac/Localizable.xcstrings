@@ -9559,6 +9559,23 @@
         }
       }
     },
+    "未连接 · 以下是上次同步的快照": {
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected · showing the last synced snapshot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未连接 · 以下是上次同步的快照"
+          }
+        }
+      }
+    },
     "正在更新": {
       "extractionState": "extracted_with_value",
       "localizations": {
