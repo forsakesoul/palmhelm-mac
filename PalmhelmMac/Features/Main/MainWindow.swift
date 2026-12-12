@@ -289,7 +289,7 @@ private struct ThreadColumn: View {
                     }
                     .onAppear { // 从搜索进入（或重新打开同一命中）时停在命中那条；否则由最新页接管
                         session.markSeen(threadId)
-                        if let l = session.located, l.threadId == threadId { Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } }
+                        if let l = session.located, l.threadId == threadId { stuck = false; Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } } // 定位命中先脱离贴底，否则会被贴底拉回
                         applyIssueTaskReveal(proxy, threadId) // 新挂载的线程：意图仍有效时同样定位（M2 §5）
                         Task { await session.loadTranscriptLatest(threadId) }
                         threadVisible = true; syncTranscriptActivity(threadId)
@@ -331,7 +331,7 @@ private struct ThreadColumn: View {
                             .buttonStyle(.plain).frame(minHeight: 28).accessibilityLabel("回到最新记录").padding(.bottom, footerHeight + 8)
                         }
                     }
-                    .onChange(of: session.located) { _, l in if let l, l.threadId == threadId { proxy.scrollTo(l.itemId, anchor: .center) } } // 定位：滚到命中并居中
+                    .onChange(of: session.located) { _, l in if let l, l.threadId == threadId { stuck = false; proxy.scrollTo(l.itemId, anchor: .center) } } // 定位：滚到命中并居中
                     .onChange(of: session.issueTaskReveal) { _, _ in applyIssueTaskReveal(proxy, threadId) }
                     .onChange(of: visibleItemCount(threadId)) { _, _ in applyIssueTaskReveal(proxy, threadId) }
                     .onDisappear { threadVisible = false; syncTranscriptActivity(threadId) }
@@ -358,6 +358,7 @@ private struct ThreadColumn: View {
             folded: !shownFull,
             expansion: session.transcriptExpansions[MacSession.expansionKey(threadId, item.id)],
             expand: {
+                stuck = false // 展开长消息后内容变高，脱离贴底，避免被同帧贴底拉走
                 expandedItems.insert(item.id)
                 session.beginTranscriptExpansion(threadId, item)
             },
@@ -616,7 +617,7 @@ private struct ThreadColumn: View {
     /// 骨架结束、消息行挂载后补一次定位 / 贴底（#199）：304 时 items 不变，onChange(items.last) 不会触发；
     /// located 先于内容挂载时，onAppear / onChange(located) 的 scrollTo 找不到目标，由这里补上。
     private func contentMounted(_ proxy: ScrollViewProxy, _ threadId: String) {
-        if let l = session.located, l.threadId == threadId { Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } }
+        if let l = session.located, l.threadId == threadId { stuck = false; Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo(l.itemId, anchor: .center) } } // 定位命中先脱离贴底，否则会被贴底拉回
         else { followBottom(proxy, threadId) }
     }
 
@@ -700,7 +701,7 @@ private struct ThreadColumn: View {
 
     /// 几何变化（视口 / 内容高度）时立即贴底，守卫与排队版相同；取消已排队的那次，避免晚到的重复滚动。
     private func followBottomNow(_ proxy: ScrollViewProxy, _ threadId: String) {
-        guard canFollowNow(threadId) else { return }
+        guard !userScrolling, canFollowNow(threadId) else { return } // 几何回调与 trackScroll 同帧顺序不定：用户刚开始上翻的那一帧不能被贴底吃掉
         followTask?.cancel(); followTask = nil
         proxy.scrollTo("bottom", anchor: .bottom)
     }
