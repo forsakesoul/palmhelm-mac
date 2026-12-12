@@ -275,10 +275,12 @@ private struct ThreadColumn: View {
                     .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { old, new in
                         observeThreadGeometry(old, new)
                         autoLoadOlderAtTop(old, new, proxy, threadId)
+                        if old.containerSize != new.containerSize { followBottom(proxy, threadId) } // 头部高度变化会改视口，贴底时跟着回到底部
                     }
                     .onScrollPhaseChange { _, phase in chrome.phaseChanged(to: HeaderCollapsePhase(phase)) }
                     .onPreferenceChange(FooterHeightKey.self) { footerHeight = $0 }
                     .onChange(of: footerHeight) { _, _ in followBottom(proxy, threadId) }
+                    .onChange(of: chrome.extent) { _, _ in followBottom(proxy, threadId) }
                     .onChange(of: session.history.last?.seq) { _, _ in // 看最后一条的 seq 而非条数：历史满 500 条后条数不再变
                         followBottom(proxy, threadId)
                         session.markSeen(threadId) // 开着的线程里新来的回执算已看
@@ -559,7 +561,7 @@ private struct ThreadColumn: View {
     /// 视口 overlay（#202）：骨架门禁沿原文案；无缓存且首读超时 → 「还没读到会话记录」+ 重试；有缓存后台更新 → 左下角小字，不在滚动内容里。
     @ViewBuilder private func threadStateOverlay(_ threadId: String) -> some View {
         let state = session.transcriptContentState(threadId)
-        if state == .noContentRetry, !session.transcriptSettled(threadId) {
+        if state == .noContentRetry, !session.transcriptSettledForDisplay(threadId) {
             ZStack {
                 PalmhelmTheme.pageBackground
                 VStack(spacing: 10) {
@@ -706,6 +708,9 @@ private struct ThreadColumn: View {
             if canShowTerminal {
                 PalmhelmSegmentedPicker(title: "视图", options: [(0, ScreenCopy.tabChat), (1, ScreenCopy.tabTerminal)], selection: Binding(get: { session.threadMode }, set: { session.threadMode = $0 }), segmentWidth: 72)
                     .labelsHidden().fixedSize().frame(minHeight: 28).layoutPriority(2).accessibilitySortPriority(2)
+            } else if session.footerRestoring { // 恢复期占位：与实时态同高，避免实时数据到达时标题行变高
+                PalmhelmSegmentedPicker(title: "视图", options: [(0, ScreenCopy.tabChat), (1, ScreenCopy.tabTerminal)], selection: .constant(0), segmentWidth: 72)
+                    .labelsHidden().fixedSize().frame(minHeight: 28).hidden().accessibilityHidden(true)
             }
         }
         .accessibilityElement(children: .contain)
@@ -782,7 +787,16 @@ private struct ThreadColumn: View {
                         threadStatusRow(t, compactReveal: true)
                     }
                 } else if session.footerRestoring { // 恢复期：与状态行同一个组件、同高，只说「正在更新」，不下「已不在列表」的结论
-                    HStack(spacing: 8) { ThreadHeaderBar(statusText: String(localized: "正在更新"), statusTone: PalmhelmTheme.secondaryColorText, durationText: nil, modelText: nil); Spacer(minLength: 12) }
+                    HStack(spacing: 8) {
+                        ThreadHeaderBar(statusText: String(localized: "正在更新"), statusTone: PalmhelmTheme.secondaryColorText, durationText: nil, modelText: nil)
+                        Spacer(minLength: 12)
+                        // 隐藏占位：与 threadStatusRow 的右侧按钮同结构，实时数据到达时头部不变高
+                        HStack(spacing: 8) {
+                            ThreadDetailsButton(details: [])
+                            Button {} label: { Label("在 Herdr 中显示", systemImage: "arrow.up.forward.app").labelStyle(CompactRevealLabelStyle(compact: false)) }
+                        }
+                        .hidden().accessibilityHidden(true)
+                    }
                 } else {
                     Text("这个目标已不在 Bridge 的列表里").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText)
                 }
