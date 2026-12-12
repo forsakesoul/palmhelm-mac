@@ -476,9 +476,10 @@ private struct ThreadColumn: View {
         VStack(alignment: .leading, spacing: 10) {
             MacChromeSpacer(chrome: chrome) // 头部叶子的固定占位（高 H，不随进度变）
             transcriptBody(threadId, target: target, proxy: proxy)
-        Color.clear.frame(height: 1).id("bottom").task(id: mountKey(threadId)) { await stageMount(proxy, threadId) } // 分帧挂载（#202）
+        // 锚点自带 16pt 底内边距（1+16），让 scrollTo("bottom") 与 defaultScrollAnchor(.bottom) 落在同一个底部，否则每次跟随都比自然底部低 16pt
+        Color.clear.frame(height: 17).id("bottom").task(id: mountKey(threadId)) { await stageMount(proxy, threadId) } // 分帧挂载（#202）
         }
-        .padding(16)
+        .padding([.horizontal, .top], 16)
         .palmhelmAnimation(session.rows(for: threadId).map(\.id), quick: true)
         // 骨架门禁与淡入状态挂在消息区 VStack 上（不在 ScrollView 修饰链里）：整条链过长会触发类型推断超时（#199）。
     }
