@@ -62,7 +62,13 @@ jobs:
           set -o pipefail
           args=""
           for t in ${ONLY_TESTING:-}; do args="$args -only-testing:$t"; done
-          sh scripts/test-mac.sh \
+          # Ad-hoc 签名随构建变化，外置卷上的测试宿主会在 XCTest 连接前等待 macOS 授权。
+          # XCTest 报告问题时还会打开目标文件解析栈帧。测试产物用完即删，源码和依赖缓存留在 Runner 盘。
+          user_tmp="$(getconf DARWIN_USER_TEMP_DIR)"
+          test_tmp="$(mktemp -d "${user_tmp%/}/palmhelm-tests.XXXXXXXX")"
+          trap 'rm -rf "$test_tmp"' EXIT
+          TMPDIR="$test_tmp" sh scripts/test-mac.sh \
+            SYMROOT="$test_tmp/Products" OBJROOT="$test_tmp/Intermediates" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData-test" \
             -test-timeouts-enabled YES \
             CODE_SIGN_IDENTITY=- $args 2>&1 | tee "$RUNNER_TEMP/xcodebuild-test.log" | tail -300

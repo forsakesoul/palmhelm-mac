@@ -113,7 +113,8 @@ final class ReceiptBackfillMacTests: XCTestCase {
     // MARK: G1：W1 真实路由输出走 refreshLatest/settleLatest 闭环
 
     private func fixture(_ name: String) throws -> TranscriptPage {
-        try JSONDecoder().decode(TranscriptPage.self, from: Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("ReceiptFixtures/fixture-\(name).json")))
+        let url = try XCTUnwrap(Bundle(for: ReceiptBackfillMacTests.self).url(forResource: "fixture-\(name)", withExtension: "json"))
+        return try JSONDecoder().decode(TranscriptPage.self, from: Data(contentsOf: url))
     }
 
     func testRealBridgeFixtureClosesTheLoopThroughTheSession() async throws {
