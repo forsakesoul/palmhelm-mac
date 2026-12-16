@@ -25,6 +25,8 @@ enum BridgeStartFailure {
 
     private static func summary(_ r: String) -> String {
         if r.hasPrefix("config_missing:") { return String(localized: "缺少配置 \(String(r.dropFirst(15)))，在设置里补全后再启动") }
+        // #44：同一码涵盖飞书开关与身份变化（Bridge 不区分方向），只能给出恢复或换空目录两条路
+        if r == "config_invalid:BRIDGE_LOCAL_API_SCOPE" { return String(localized: "飞书设置与这个数据目录首次启用时的不一致：在 设置 → 飞书 恢复当时的配置，或在 设置 → 引擎 换一个新的空数据目录（原数据保留，需重新配对设备）") }
         if r.hasPrefix("config_invalid:") { return String(localized: "配置 \(String(r.dropFirst(15))) 无效，在设置里改正后再启动") }
         switch r {
         case "listen_failed": return String(localized: "监听端口失败，端口可能被其他程序占用，可在 设置 → 连接与设备 里换端口")

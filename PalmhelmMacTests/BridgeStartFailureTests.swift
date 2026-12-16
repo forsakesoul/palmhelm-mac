@@ -12,6 +12,16 @@ final class BridgeStartFailureTests: XCTestCase {
         XCTAssertTrue(unknown.hasSuffix("（something_new）"), "未知码回落通用文案，仍带原码")
     }
 
+    /// #44：数据目录与飞书设置不一致时，文案要说明去哪里恢复，而不是只说“改正配置”。
+    func testScopeMismatchExplainsWhereToFixIt() {
+        let scope = BridgeStartFailure.text("config_invalid:BRIDGE_LOCAL_API_SCOPE")
+        XCTAssertTrue(scope.contains("数据目录") && scope.contains("设置 → 飞书") && scope.contains("设置 → 引擎"))
+        XCTAssertTrue(scope.hasSuffix("（config_invalid:BRIDGE_LOCAL_API_SCOPE）"))
+        XCTAssertFalse(scope.contains("在设置里改正"))
+        let other = BridgeStartFailure.text("config_invalid:BRIDGE_ACCOUNT_SOURCES_FILE")
+        XCTAssertTrue(other.contains("在设置里改正") && other.hasSuffix("（config_invalid:BRIDGE_ACCOUNT_SOURCES_FILE）"))
+    }
+
     func testLsofOutputKeepsOnlyPidAndName() {
         let out = "p123\ncnode\nf12\np456\ncpalmhelm-bridge\nf7\nf8\n"
         XCTAssertEqual(PortProbe.parseLsof(out), [.init(pid: 123, name: "node"), .init(pid: 456, name: "palmhelm-bridge")])
