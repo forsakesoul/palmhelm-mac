@@ -20694,6 +20694,22 @@
         }
       }
     },
+    "飞书设置与这个数据目录首次启用时的不一致：在 设置 → 飞书 恢复当时的配置，或在 设置 → 引擎 换一个新的空数据目录（原数据保留，需重新配对设备）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Feishu settings differ from those used when this data folder was first set up. Restore them in Settings → Feishu, or choose a new, empty data folder in Settings → Engine (the old data is kept; devices must be paired again)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "飞书设置与这个数据目录首次启用时的不一致：在 设置 → 飞书 恢复当时的配置，或在 设置 → 引擎 换一个新的空数据目录（原数据保留，需重新配对设备）"
+          }
+        }
+      }
+    },
     "监听端口失败，端口可能被其他程序占用，可在 设置 → 连接与设备 里换端口": {
       "localizations": {
         "en": {
