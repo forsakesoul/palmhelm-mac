@@ -1,0 +1,11 @@
+English | [中文](remote-mode.zh-CN.md)
+
+## Remote mode
+
+By default the app runs its own Bridge (local mode). In remote mode, a Mac (Mac A) only acts as a client of the Bridge on another Mac (Mac B), the way the iPhone app does: Mac B runs Herdr, the agents and the Bridge, and Mac A shows and controls Mac B's sessions. The two modes are exclusive, and Mac A connects to one remote Mac at a time.
+
+- Switch in Settings › Connection and devices › Connection mode. Switching to remote stops the local Bridge first (including one kept running after quit) and clears the local session view; if the Bridge does not stop, the app stays in local mode. Switching back to local tries to remove this Mac from Mac B's device list, clears the remote session, and starts the local Bridge if "Starts with the app" is on.
+- Prepare Mac B (local mode): in Settings › Connection and devices, turn on "Direct https" and turn on listening on the local network or Tailscale. If its Bridge is already running, click "Restart now" so the change takes effect. Over Tailscale only, the pairing link also needs a MagicDNS hostname, see [docs/tailscale.md](tailscale.md). Then open "Pair new device" and click "Copy pairing link".
+- Pair Mac A: in Settings › Connection and devices › Remote Mac, paste the link into "Pairing link" and click "Use pairing link". You can also type Mac B's address, its actual port and the 6-digit code, then check the short fingerprint against the certificate fingerprint in Settings › Connection and devices on Mac B. Remote pairing only accepts https with a full certificate pin.
+- A newly paired device is read-only. To send messages and answer approvals from Mac A, set it to "Can control" in the device table of Mac B's "Pair new device" window. "Disconnect" on Mac A tries to remove this Mac from Mac B and stays in remote mode.
+- In remote mode the local-only settings (engine, hooks, Feishu, logs, listen addresses, account quota and sources) are hidden, images cannot be pasted, dropped or sent (the file would stay on Mac A), and the usage page shows Mac B's records. Quitting Mac A does not affect Mac B. If Mac B removes this Mac, the app stops reconnecting and asks you to pair again.

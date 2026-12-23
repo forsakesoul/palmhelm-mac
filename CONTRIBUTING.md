@@ -1,11 +1,11 @@
 # Contributing
 
-Thanks for looking at Palmhelm for Mac. Before you start, read the [README](README.md) for the requirements and the build steps.
+Thanks for looking at Palmhelm for Mac. Before you start, read the [README](README.md) for the requirements and [docs/building.md](docs/building.md) for the build steps.
 
 ## Development setup
 
 ```sh
-scripts/bundle-bridge.sh                 # or --from-dist <palmhelm-bridge checkout>, see the README
+scripts/bundle-bridge.sh                 # or --from-dist <palmhelm-bridge checkout>, see docs/building.md
 xcodegen generate
 xcodebuild build -project PalmhelmMac.xcodeproj -scheme PalmhelmMac \
   -destination 'platform=macOS' -derivedDataPath build/dd CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
