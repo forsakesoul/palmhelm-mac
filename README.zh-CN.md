@@ -17,14 +17,14 @@ Palmhelm for Mac 是 Palmhelm 的桌面端，本仓库是它的源码。安装�
 ## 特性
 
 - 把 Palmhelm Bridge 作为子进程运行。
-- 显示你 Mac 上 Herdr 窗格中运行的编码 agent（Claude Code、Codex 等）的对话、审批、窗格、配对与设备、用量和设置。
+- 显示你 Mac 上 Herdr 窗格中运行或用 `ph` 启动的编码 agent（Claude Code、Codex 等）的对话、审批、窗格、配对与设备、用量和设置。
 - [远程模式](docs/remote-mode.zh-CN.md)：查看并操作另一台 Mac 上的会话。
 - 与 iPhone 应用共享 `PalmhelmKit` 包。
 
 ## 要求
 
 - Apple 芯片的 Mac，macOS 15 或更高版本。
-- [Herdr](https://herdr.dev)，并在其窗格中运行你想跟踪的 agent。Palmhelm 只支持在 Herdr 窗格里运行的 agent。
+- [Herdr](https://herdr.dev)，并在其窗格中运行你想跟踪的 agent。支持在 Herdr 窗格里运行的 agent，也支持在任意终端用 `ph claude` 或 `ph codex` 启动的 Claude Code、Codex（在 Mac 的「设置 → 引擎 → 终端命令」安装 `ph`）。其他终端会话不能接收 Palmhelm 发出的消息。
 
 > [!IMPORTANT]
 > 新配对的设备默认只读。要从它发消息和审批，需要在 Mac「配对新设备」窗口的设备表里把它改成「可控」。
