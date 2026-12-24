@@ -9,7 +9,7 @@
    - Tailscale IPv4：`100.x.y.z`（Bridge 监听用）；
    - MagicDNS 名：`<主机名>.<tailnet>.ts.net`（手机填写用）。
 3. **Palmhelm Mac「设置 › 连接」**：监听地址填 `100.x.y.z`，端口保持默认 47821，**打开「https 直连」**，然后重启 Bridge。
-4. **iPhone Palmhelm「我的 › 连接」**：忘掉旧配对，手动填写：
+4. **iPhone Palmhelm「设置 › 手动输入地址」**（Mac 配对窗口有二维码时，也可用「设置 › 扫码添加 Mac」）。手动填写：
    - 地址：`<主机名>.<tailnet>.ts.net`（**填域名，不要填 100.x**）；
    - 端口：47821；
    - **打开「https 直连」**；

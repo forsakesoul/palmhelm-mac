@@ -141,7 +141,7 @@ struct PairingWindow: View {
                                 Text(code.map { "\($0.code.prefix(3)) \($0.code.suffix(3))" } ?? "— — —").font(.system(size: 40, weight: .bold, design: .monospaced)).textSelection(.enabled).opacity(expired ? 0.35 : 1)
                             }
                             reachNote
-                            Text("1. 手机打开 Palmhelm → 我的 → 连接，选中「这台 Mac」或扫码。\n2. 核对短指纹一致，输入配对码。\n3. 成功后令牌只存在手机上，这里可随时移除。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
+                            Text("1. 在 iPhone 上打开 Palmhelm → 设置 → 扫码添加 Mac，扫描这里的二维码。\n2. 核对地址和指纹，点「配对这台 Mac」。不能扫码时选「手动输入地址」：选附近的 Mac 或填写地址，输入配对码，点「配对」，再核对短指纹。\n3. 成功后令牌只存在手机上，这里可随时移除。").font(.caption).foregroundStyle(PalmhelmTheme.secondaryText).fixedSize(horizontal: false, vertical: true)
                             if hook == nil { Text("Bridge 未运行：启动后这里会自动发码。").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
                             if let error { Text(error.text).font(.caption).foregroundStyle(PalmhelmTheme.bad) }
                             if code != nil, !copyEnabled { Text("先在连接设置里开启 https 并选局域网或 Tailscale 地址，才能复制配对链接。").font(.caption).foregroundStyle(PalmhelmTheme.warn) }
