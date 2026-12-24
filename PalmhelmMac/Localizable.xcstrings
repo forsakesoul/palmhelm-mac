@@ -703,19 +703,19 @@
         }
       }
     },
-    "1. 手机打开 Palmhelm → 我的 → 连接，选中「这台 Mac」或扫码。\n2. 核对短指纹一致，输入配对码。\n3. 成功后令牌只存在手机上，这里可随时移除。": {
+    "1. 在 iPhone 上打开 Palmhelm → 设置 → 扫码添加 Mac，扫描这里的二维码。\n2. 核对地址和指纹，点「配对这台 Mac」。不能扫码时选「手动输入地址」：选附近的 Mac 或填写地址，输入配对码，点「配对」，再核对短指纹。\n3. 成功后令牌只存在手机上，这里可随时移除。": {
       "extractionState": "extracted_with_value",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "1. On your iPhone, open Palmhelm → Me → Connection, then choose \"This Mac\" or scan the code.\n2. Check that the short fingerprints match, then enter the pairing code.\n3. After pairing, the token stays on the iPhone only. You can remove it here at any time."
+            "value": "1. On your iPhone, open Palmhelm → Settings → Scan to add a Mac, then scan the QR code here.\n2. Check the address and fingerprint, then tap \"Pair this Mac\". If you can't scan, choose \"Enter address manually\": pick a nearby Mac or enter its address, type the pairing code, tap \"Pair\", then check that the short fingerprints match.\n3. After pairing, the token stays on the iPhone only. You can remove it here at any time."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "1. 手机打开 Palmhelm → 我的 → 连接，选中「这台 Mac」或扫码。\n2. 核对短指纹一致，输入配对码。\n3. 成功后令牌只存在手机上，这里可随时移除。"
+            "value": "1. 在 iPhone 上打开 Palmhelm → 设置 → 扫码添加 Mac，扫描这里的二维码。\n2. 核对地址和指纹，点「配对这台 Mac」。不能扫码时选「手动输入地址」：选附近的 Mac 或填写地址，输入配对码，点「配对」，再核对短指纹。\n3. 成功后令牌只存在手机上，这里可随时移除。"
           }
         }
       }
