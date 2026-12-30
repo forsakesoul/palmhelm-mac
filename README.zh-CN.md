@@ -17,14 +17,14 @@ Palmhelm for Mac 是 Palmhelm 的桌面端，本仓库是它的源码。安装�
 ## 特性
 
 - 把 Palmhelm Bridge 作为子进程运行。
-- 显示你 Mac 上 Herdr 窗格中运行或用 `ph` 启动的编码 agent（Claude Code、Codex 等）的对话、审批、窗格、配对与设备、用量和设置。
+- 显示你 Mac 上 Herdr 窗格中运行或用 `ph` 启动的编码 agent（Claude Code、Codex 等），以及在 Rex 里运行的 Claude Code、Codex 的对话、审批、窗格、配对与设备、用量和设置。
 - [远程模式](docs/remote-mode.zh-CN.md)：查看并操作另一台 Mac 上的会话。
 - 与 iPhone 应用共享 `PalmhelmKit` 包。
 
 ## 要求
 
 - Apple 芯片的 Mac，macOS 15 或更高版本。
-- [Herdr](https://herdr.dev)，并在其窗格中运行你想跟踪的 agent。支持在 Herdr 窗格里运行的 agent，也支持在任意终端用 `ph claude` 或 `ph codex` 启动的 Claude Code、Codex（在 Mac 的「设置 → 引擎 → 终端命令」安装 `ph`）。其他终端会话不能接收 Palmhelm 发出的消息。
+- 以下任一运行方式：在 [Herdr](https://herdr.dev) 窗格里运行的 agent；在 Rex 里运行的 Claude Code、Codex（需打开对应的审批钩子，Palmhelm 靠它发现会话）；在任意终端用 `ph claude` 或 `ph codex` 启动的 Claude Code、Codex（在 Mac 的「设置 → 引擎 → 终端命令」安装 `ph`）。其他终端会话不能接收 Palmhelm 发出的消息。
 
 > [!IMPORTANT]
 > 新配对的设备默认只读。要从它发消息和审批，需要在 Mac「配对新设备」窗口的设备表里把它改成「可控」。
@@ -47,7 +47,7 @@ Palmhelm for Mac 是 Palmhelm 的桌面端，本仓库是它的源码。安装�
 
 ## 许可与商标
 
-本仓库的源码以 Apache License, Version 2.0 授权（见 [LICENSE](LICENSE)）。Palmhelm Bridge 是独立的专有二进制，不适用该许可。它的许可是 [LICENSE-palmhelm-bridge.txt](https://github.com/forsakesoul/palmhelm/releases/download/bridge-0.3.27/LICENSE-palmhelm-bridge.txt)，相关第三方声明见 [THIRD_PARTY_NOTICES.txt](https://github.com/forsakesoul/palmhelm/releases/download/bridge-0.3.27/THIRD_PARTY_NOTICES.txt)；两者都随应用一起分发。Palmhelm 的名称和标识不在 Apache-2.0 授权范围内；将其用于其它产品需要取得许可。
+本仓库的源码以 Apache License, Version 2.0 授权（见 [LICENSE](LICENSE)）。Palmhelm Bridge 是独立的专有二进制，不适用该许可。它的许可是 [LICENSE-palmhelm-bridge.txt](https://github.com/forsakesoul/palmhelm/releases/download/bridge-0.3.28/LICENSE-palmhelm-bridge.txt)，相关第三方声明见 [THIRD_PARTY_NOTICES.txt](https://github.com/forsakesoul/palmhelm/releases/download/bridge-0.3.28/THIRD_PARTY_NOTICES.txt)；两者都随应用一起分发。Palmhelm 的名称和标识不在 Apache-2.0 授权范围内；将其用于其它产品需要取得许可。
 
 ## 安全
 

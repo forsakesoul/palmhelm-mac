@@ -17,14 +17,14 @@ Palmhelm for Mac is the desktop app of Palmhelm, and this repository is its sour
 ## Features
 
 - Runs the Palmhelm Bridge as a child process.
-- Shows the conversations, approval requests, Herdr panes, pairing and devices, usage, and settings for the coding agents (Claude Code, Codex and others) that run in Herdr panes on your Mac or are started with `ph`.
+- Shows the conversations, approval requests, Herdr panes, pairing and devices, usage, and settings for the coding agents (Claude Code, Codex and others) that run in Herdr panes on your Mac or are started with `ph`, and for Claude Code and Codex running in Rex.
 - [Remote mode](docs/remote-mode.md): view and control the sessions on another Mac.
 - Shares the `PalmhelmKit` package with the iPhone app.
 
 ## Requirements
 
 - An Apple silicon Mac running macOS 15 or later.
-- [Herdr](https://herdr.dev), with the agents you want to follow running in its panes. Supported agents are those running in Herdr panes, plus Claude Code and Codex started with `ph claude` or `ph codex` in any terminal (install `ph` on your Mac in Settings → Engine → Terminal command). Other terminal sessions can't receive messages from Palmhelm.
+- One of these: agents running in [Herdr](https://herdr.dev) panes, Claude Code or Codex running in Rex (with that agent's approval hook turned on, which is how Palmhelm finds the session), or Claude Code or Codex started with `ph claude` or `ph codex` in any terminal (install `ph` on your Mac in Settings → Engine → Terminal command). Other terminal sessions can't receive messages from Palmhelm.
 
 > [!IMPORTANT]
 > A newly paired device is read-only. To send messages and answer approvals from it, set it to "Can control" in the device table of the Mac's "Pair new device" window.
@@ -47,7 +47,7 @@ To build it yourself, see [Building from source](docs/building.md).
 
 ## Licence and trademarks
 
-The source code in this repository is licensed under the Apache License, Version 2.0 (see [LICENSE](LICENSE)). Palmhelm Bridge is a separate, proprietary binary and is not covered by that licence. Its licence is [LICENSE-palmhelm-bridge.txt](https://github.com/forsakesoul/palmhelm/releases/download/bridge-0.3.27/LICENSE-palmhelm-bridge.txt), and the third-party notices for it are in [THIRD_PARTY_NOTICES.txt](https://github.com/forsakesoul/palmhelm/releases/download/bridge-0.3.27/THIRD_PARTY_NOTICES.txt); both are shipped inside the app. The Palmhelm name and logo are not licensed under Apache-2.0; using them for a different product needs permission.
+The source code in this repository is licensed under the Apache License, Version 2.0 (see [LICENSE](LICENSE)). Palmhelm Bridge is a separate, proprietary binary and is not covered by that licence. Its licence is [LICENSE-palmhelm-bridge.txt](https://github.com/forsakesoul/palmhelm/releases/download/bridge-0.3.28/LICENSE-palmhelm-bridge.txt), and the third-party notices for it are in [THIRD_PARTY_NOTICES.txt](https://github.com/forsakesoul/palmhelm/releases/download/bridge-0.3.28/THIRD_PARTY_NOTICES.txt); both are shipped inside the app. The Palmhelm name and logo are not licensed under Apache-2.0; using them for a different product needs permission.
 
 ## Security
 
